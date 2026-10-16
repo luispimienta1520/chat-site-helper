@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1792109113283,
+      "tag": "0000_quiz_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1792109414693,
+      "tag": "0001_seed_questions_6_7",
+      "breakpoints": true
+    }
+  ]
+}
