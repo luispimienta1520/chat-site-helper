@@ -1,6 +1,6 @@
 export interface StudentSession {
   studentId: string;
-  accessCode: string;
+  studentToken: string;
   fullName?: string;
   courseName?: string;
   grade?: number;

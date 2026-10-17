@@ -4,16 +4,16 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { studentLogin } from "@/lib/exam.functions";
+import { getExamCourses, getExamStudents, studentLogin } from "@/lib/exam.functions";
 import mascot from "@/assets/mascot.png";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Quiz de Programación 4.º Periodo — River International School" },
-      { name: "description", content: "Ingresa con tu código de estudiante para presentar el examen de programación del 4º periodo." },
+      { name: "description", content: "Ingresa con la contraseña del examen y selecciona tu curso y nombre." },
       { property: "og:title", content: "Quiz de Programación 4.º Periodo — River International School" },
-      { property: "og:description", content: "Ingresa con tu código de estudiante para presentar el examen de programación." },
+      { property: "og:description", content: "Ingresa con la contraseña del examen y selecciona tu curso y nombre." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -22,10 +22,16 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const [code, setCode] = useState("");
   const [examPassword, setExamPassword] = useState("");
+  const [authorized, setAuthorized] = useState(false);
+  const [courses, setCourses] = useState<Array<{ id: string; name: string; grade: number }>>([]);
+  const [students, setStudents] = useState<Array<{ id: string; full_name: string }>>([]);
+  const [courseId, setCourseId] = useState("");
+  const [studentId, setStudentId] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const getCourses = useServerFn(getExamCourses);
+  const getStudents = useServerFn(getExamStudents);
   const login = useServerFn(studentLogin);
   const navigate = useNavigate();
 
@@ -34,12 +40,20 @@ function Index() {
     setError("");
     setLoading(true);
     try {
-      const result = await login({ data: { accessCode: code, examPassword } });
+      if (!authorized) {
+        const availableCourses = await getCourses({ data: { examPassword } });
+        if (availableCourses.length === 0) throw new Error("Aún no hay cursos cargados. Consulta con tu profesor.");
+        setCourses(availableCourses);
+        setAuthorized(true);
+        return;
+      }
+      if (!courseId || !studentId) throw new Error("Selecciona tu curso y tu nombre.");
+      const result = await login({ data: { examPassword, courseId, studentId } });
       sessionStorage.setItem(
         "quiz_student",
         JSON.stringify({
           studentId: result.studentId,
-          accessCode: code.trim().toUpperCase(),
+          studentToken: result.studentToken,
           fullName: result.fullName,
           courseName: result.courseName,
           grade: result.grade,
@@ -52,6 +66,24 @@ function Index() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo ingresar.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleCourseChange(nextCourseId: string) {
+    setCourseId(nextCourseId);
+    setStudentId("");
+    setStudents([]);
+    setError("");
+    if (!nextCourseId) return;
+    setLoading(true);
+    try {
+      const courseStudents = await getStudents({ data: { examPassword, courseId: nextCourseId } });
+      setStudents(courseStudents);
+      if (courseStudents.length === 0) setError("Este curso todavía no tiene estudiantes cargados.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo cargar la lista del curso.");
     } finally {
       setLoading(false);
     }
@@ -71,7 +103,7 @@ function Index() {
           <CardHeader>
             <CardTitle>Ingreso de estudiantes</CardTitle>
             <CardDescription>
-              Ingresa la contraseña del examen y tu código personal. No compartas tus datos de acceso.
+              Ingresa la contraseña del examen. Después selecciona tu curso y tu nombre.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -86,22 +118,46 @@ function Index() {
                 autoComplete="off"
                 required
               />
-              <Input
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="Tu código, por ejemplo ABC123"
-                aria-label="Código de estudiante"
-                className="h-14 text-center text-xl tracking-widest"
-                autoComplete="off"
-                required
-              />
+              {authorized && (
+                <>
+                  <label className="flex flex-col gap-2 text-sm font-medium">
+                    Curso
+                    <select
+                      value={courseId}
+                      onChange={(e) => void handleCourseChange(e.target.value)}
+                      className="h-14 rounded-md border border-input bg-background px-4 text-base"
+                      required
+                    >
+                      <option value="">Selecciona tu curso</option>
+                      {courses.map((course) => (
+                        <option key={course.id} value={course.id}>{course.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-2 text-sm font-medium">
+                    Nombre del estudiante
+                    <select
+                      value={studentId}
+                      onChange={(e) => setStudentId(e.target.value)}
+                      className="h-14 rounded-md border border-input bg-background px-4 text-base"
+                      disabled={!courseId || students.length === 0}
+                      required
+                    >
+                      <option value="">Selecciona tu nombre</option>
+                      {students.map((student) => (
+                        <option key={student.id} value={student.id}>{student.full_name}</option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
               {error && (
                 <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
                   {error}
                 </p>
               )}
               <Button type="submit" size="lg" className="h-14 text-lg" disabled={loading}>
-                {loading ? "Verificando…" : "Ingresar"}
+                {loading ? "Verificando…" : authorized ? "Ingresar al examen" : "Continuar"}
               </Button>
             </form>
           </CardContent>
