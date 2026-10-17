@@ -41,7 +41,8 @@ const TYPE_LABEL: Record<Q["type"], string> = {
 
 function splitPrompt(prompt: string): { text: string; diagram: string | null } {
   // Image questions: diagram between first line and the final question line
-  const lines = prompt.split("\n");
+  // Seed migrations store line breaks as the two literal characters "\\n".
+  const lines = prompt.replaceAll("\\n", "\n").split("\n");
   if (lines.length < 3) return { text: prompt, diagram: null };
   const first = lines[0];
   const last = lines[lines.length - 1];
