@@ -15,7 +15,9 @@ function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
+    const tmp = a[i] as T;
+    a[i] = a[j] as T;
+    a[j] = tmp;
   }
   return a;
 }
@@ -135,7 +137,7 @@ export const startExam = createServerFn({ method: "POST" })
       return {
         attemptId: open.id,
         deadlineAt: open.deadline_at,
-        questions: open.question_snapshot as SnapshotQuestion[],
+        questions: open.question_snapshot as unknown as SnapshotQuestion[],
         answers: (open.answers as AnswerMap) ?? {},
       };
     }
