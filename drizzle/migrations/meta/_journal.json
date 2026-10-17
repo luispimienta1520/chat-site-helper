@@ -57,6 +57,13 @@
       "when": 1792260200000,
       "tag": "0007_strict_topic_alignment",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1792260300000,
+      "tag": "0008_student_typed_identity_and_exam_codes",
+      "breakpoints": true
     }
   ]
 }

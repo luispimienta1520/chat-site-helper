@@ -49,6 +49,7 @@ type Attempt = {
   started_at: string;
   deadline_at: string;
   submitted_at: string | null;
+  exam_code: string | null;
   auto_submitted: boolean;
   score: number | null;
   answers: Record<string, string>;
@@ -175,7 +176,7 @@ function TeacherPage() {
       supabase.from("exam_windows").select("*").order("grade"),
       supabase
         .from("attempts")
-        .select("id,student_id,course_id,grade,started_at,deadline_at,submitted_at,auto_submitted,score,answers,question_snapshot,students(full_name),courses(name)")
+        .select("id,student_id,course_id,grade,started_at,deadline_at,submitted_at,exam_code,auto_submitted,score,answers,question_snapshot,students(full_name),courses(name)")
         .order("started_at", { ascending: false }),
       supabase.from("attempt_events").select("attempt_id,event_type,created_at").order("created_at"),
     ]);
@@ -399,7 +400,7 @@ function TeacherPage() {
   const questionsByGrade = questions.filter((question) => question.grade === questionGrade);
 
   function exportResults() {
-    const rows: unknown[][] = [["Estudiante", "Curso", "Grado", "Nota / 5", "Inicio", "Entrega", "Duración (segundos)", "Salidas de pestaña", "Salidas de pantalla completa", "Entrega automática"]];
+    const rows: unknown[][] = [["Estudiante", "Curso", "Grado", "Código de examen", "Nota / 5", "Inicio", "Entrega", "Duración (segundos)", "Salidas de pestaña", "Salidas de pantalla completa", "Entrega automática"]];
     for (const attempt of filteredAttempts) {
       const duration = durationSeconds(attempt.started_at, attempt.submitted_at);
       const tabLeaves = events.filter((event) => event.attempt_id === attempt.id && event.event_type === "tab_hidden").length;
@@ -408,6 +409,7 @@ function TeacherPage() {
         attempt.students?.full_name ?? "",
         attempt.courses?.name ?? "",
         attempt.grade,
+        attempt.exam_code ?? "—",
         attempt.score ?? "",
         attempt.started_at,
         attempt.submitted_at ?? "En curso",
@@ -489,7 +491,7 @@ function TeacherPage() {
                 </div>
                 <div className="overflow-x-auto rounded-lg border">
                   <table className="w-full min-w-[980px] text-left text-sm">
-                    <thead className="bg-muted"><tr>{["Estudiante", "Curso", "Nota", "Duración", "Pestaña fuera", "Pantalla completa", "Estado", "Detalle"].map((heading) => <th key={heading} className="px-3 py-2">{heading}</th>)}</tr></thead>
+                    <thead className="bg-muted"><tr>{["Estudiante", "Curso", "Código", "Nota", "Duración", "Pestaña fuera", "Pantalla completa", "Estado", "Detalle"].map((heading) => <th key={heading} className="px-3 py-2">{heading}</th>)}</tr></thead>
                     <tbody>
                       {filteredAttempts.map((attempt) => {
                         const duration = durationSeconds(attempt.started_at, attempt.submitted_at);
@@ -499,6 +501,7 @@ function TeacherPage() {
                           <tr key={attempt.id} className="border-t">
                             <td className="px-3 py-2 font-medium">{attempt.students?.full_name ?? "Estudiante"}</td>
                             <td className="px-3 py-2">{attempt.courses?.name ?? "—"} · {attempt.grade}º</td>
+                            <td className="px-3 py-2">{attempt.exam_code ?? "—"}</td>
                             <td className="px-3 py-2">{attempt.submitted_at ? `${Number(attempt.score ?? 0).toFixed(2)} / 5` : "En curso"}</td>
                             <td className="px-3 py-2">{duration === null ? "En curso" : `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`}</td>
                             <td className="px-3 py-2">{tabLeaves}</td>

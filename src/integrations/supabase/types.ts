@@ -50,6 +50,7 @@ export type Database = {
           course_id: string
           created_at: string
           deadline_at: string
+          exam_code: string | null
           grade: number
           id: string
           question_snapshot: Json
@@ -65,6 +66,7 @@ export type Database = {
           course_id: string
           created_at?: string
           deadline_at: string
+          exam_code?: string | null
           grade: number
           id?: string
           question_snapshot?: Json
@@ -80,6 +82,7 @@ export type Database = {
           course_id?: string
           created_at?: string
           deadline_at?: string
+          exam_code?: string | null
           grade?: number
           id?: string
           question_snapshot?: Json
@@ -195,6 +198,7 @@ export type Database = {
           course_id: string
           created_at: string
           full_name: string
+          exam_code: string | null
           id: string
         }
         Insert: {
@@ -204,6 +208,7 @@ export type Database = {
           course_id: string
           created_at?: string
           full_name: string
+          exam_code?: string | null
           id?: string
         }
         Update: {
@@ -213,6 +218,7 @@ export type Database = {
           course_id?: string
           created_at?: string
           full_name?: string
+          exam_code?: string | null
           id?: string
         }
         Relationships: [
@@ -254,6 +260,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      next_course_exam_code: {
+        Args: { course_uuid: string }
+        Returns: string
       }
     }
     Enums: {

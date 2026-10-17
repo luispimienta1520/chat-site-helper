@@ -141,20 +141,55 @@ export const getExamStudents = createServerFn({ method: "POST" })
   });
 
 export const studentLogin = createServerFn({ method: "POST" })
-  .inputValidator((input: { examPassword: string; courseId: string; studentId: string }) => input)
+  .inputValidator((input: { examPassword: string; courseName: string; fullName: string; examCode?: string }) => input)
   .handler(async ({ data }) => {
     await validateExamPassword(data.examPassword);
+    const fullName = data.fullName.trim().replace(/\s+/g, " ");
+    const requestedCode = (data.examCode ?? "").trim();
+    if (fullName.length < 4 || fullName.length > 120) throw new Error("Escribe tu nombre y apellido completos.");
+    if (requestedCode && !/^\d{1,6}$/.test(requestedCode)) throw new Error("El código debe contener solo números.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: student } = await supabaseAdmin
+    const { data: courses, error: coursesError } = await supabaseAdmin.from("courses").select("id, name, grade");
+    if (coursesError) throw new Error("No se pudieron validar los cursos.");
+    const course = (courses ?? []).find((item) => normalize(item.name).replace(/\s+/g, "") === normalize(data.courseName).replace(/\s+/g, ""));
+    if (!course) throw new Error("No encontramos ese curso. Revisa el formato, por ejemplo 6A o 10B.");
+    const { data: roster, error: rosterError } = await supabaseAdmin
       .from("students")
-      .select("id, full_name, course_id, active, accessible_mode, courses(name, grade)")
-      .eq("id", data.studentId)
-      .eq("course_id", data.courseId)
-      .single();
-    if (!student || !student.active) {
-      throw new Error("No se encontró ese estudiante activo en el curso seleccionado.");
+      .select("id, full_name, course_id, active, accessible_mode, exam_code")
+      .eq("course_id", course.id)
+      .eq("active", true);
+    if (rosterError) throw new Error("No se pudo validar el estudiante.");
+    let student = (roster ?? []).find((item) => normalize(item.full_name).replace(/\s+/g, " ") === normalize(fullName).replace(/\s+/g, " "));
+    if (!student) {
+      let assignedCode = requestedCode;
+      if (!assignedCode) {
+        const { data: generated, error: codeError } = await supabaseAdmin.rpc("next_course_exam_code", { course_uuid: course.id });
+        if (codeError || !generated) throw new Error("No se pudo generar el código automático. Consulta con tu profesor.");
+        assignedCode = generated;
+      }
+      const { data: created, error: createError } = await supabaseAdmin
+        .from("students")
+        .insert({ full_name: fullName, course_id: course.id, access_code: `auto-${crypto.randomUUID()}`, exam_code: assignedCode, accessible_mode: ["100", "101", "102"].includes(requestedCode) })
+        .select("id, full_name, course_id, active, accessible_mode, exam_code")
+        .single();
+      if (createError || !created) throw new Error("No se pudo registrar tu ingreso. Revisa tu nombre y vuelve a intentarlo.");
+      student = created;
+    } else if (requestedCode) {
+      const { data: updated, error: updateError } = await supabaseAdmin
+        .from("students")
+        .update({ exam_code: requestedCode, accessible_mode: ["100", "101", "102"].includes(requestedCode) })
+        .eq("id", student.id)
+        .select("id, full_name, course_id, active, accessible_mode, exam_code")
+        .single();
+      if (updateError || !updated) throw new Error("No se pudo aplicar el código asignado.");
+      student = updated;
+    } else if (!student.exam_code) {
+      const { data: generated, error: codeError } = await supabaseAdmin.rpc("next_course_exam_code", { course_uuid: course.id });
+      if (codeError || !generated) throw new Error("No se pudo generar el código automático. Consulta con tu profesor.");
+      const { data: updated, error: updateError } = await supabaseAdmin.from("students").update({ exam_code: generated }).eq("id", student.id).select("id, full_name, course_id, active, accessible_mode, exam_code").single();
+      if (updateError || !updated) throw new Error("No se pudo asignar el código automático.");
+      student = updated;
     }
-    const course = student.courses as unknown as { name: string; grade: number };
     const studentToken = await issueStudentToken(student.id);
     const { data: window } = await supabaseAdmin
       .from("exam_windows")
@@ -163,7 +198,7 @@ export const studentLogin = createServerFn({ method: "POST" })
       .single();
     const { data: attempts } = await supabaseAdmin
       .from("attempts")
-      .select("id, submitted_at, started_at, deadline_at, score")
+      .select("id, submitted_at, started_at, deadline_at, score, exam_code")
       .eq("student_id", student.id)
       .order("created_at", { ascending: false })
       .limit(1);
@@ -174,6 +209,7 @@ export const studentLogin = createServerFn({ method: "POST" })
       fullName: student.full_name,
       courseName: course.name,
       grade: course.grade,
+      examCode: student.exam_code,
       examEnabled: window?.enabled ?? false,
       durationMinutes: Math.min(window?.duration_minutes ?? 30, 30),
       attempt: last
@@ -182,6 +218,7 @@ export const studentLogin = createServerFn({ method: "POST" })
             submitted: !!last.submitted_at,
             inProgress: !last.submitted_at && new Date(last.deadline_at) > new Date(),
             score: last.score,
+            examCode: last.exam_code,
           }
         : null,
     };
@@ -274,6 +311,7 @@ export const startExam = createServerFn({ method: "POST" })
         student_id: student.id,
         course_id: student.course_id,
         grade: course.grade,
+        exam_code: student.exam_code,
         deadline_at: deadline.toISOString(),
         question_snapshot: selected,
       })
