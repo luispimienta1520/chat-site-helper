@@ -78,10 +78,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Quiz de Programación — River International School" },
-      { name: "description", content: "Exámenes de programación del 4º periodo para los cursos 6A a 11B del River International School." },
-      { name: "author", content: "River International School" },
-      { property: "og:title", content: "Quiz de Programación — River International School" },
+      { title: "Quiz de Programación · 4.º Periodo — River International School" },
+      { name: "description", content: "Evaluación de programación del cuarto periodo de River International School." },
+      { property: "og:title", content: "Quiz de Programación · 4.º Periodo — River International School" },
       { property: "og:description", content: "Exámenes de programación del 4º periodo para los cursos 6A a 11B." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -9,6 +9,24 @@ interface SnapshotQuestion {
   options: string[] | null;
   correct_answer: string | null;
   explanation: string | null;
+  image_url: string | null;
+}
+
+type StudentQuestion = Omit<SnapshotQuestion, "correct_answer" | "explanation">;
+
+function toStudentQuestion(question: SnapshotQuestion): StudentQuestion {
+  const { correct_answer: _correctAnswer, explanation: _explanation, ...visible } = question;
+  return visible;
+}
+
+function keepAttemptAnswers(snapshot: SnapshotQuestion[], input: unknown): AnswerMap {
+  const questionIds = new Set(snapshot.map((question) => question.id));
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {};
+  return Object.fromEntries(
+    Object.entries(input as Record<string, unknown>)
+      .filter(([id, answer]) => questionIds.has(id) && typeof answer === "string")
+      .map(([id, answer]) => [id, (answer as string).slice(0, 4000)]),
+  );
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -57,7 +75,7 @@ async function verifyStudent(studentId: string, accessCode: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: student } = await supabaseAdmin
     .from("students")
-    .select("id, full_name, course_id, access_code, active, courses(name, grade)")
+    .select("id, full_name, course_id, access_code, active, accessible_mode, courses(name, grade)")
     .eq("id", studentId)
     .single();
   if (!student || !student.active || student.access_code !== accessCode) {
@@ -67,14 +85,18 @@ async function verifyStudent(studentId: string, accessCode: string) {
 }
 
 export const studentLogin = createServerFn({ method: "POST" })
-  .inputValidator((input: { accessCode: string }) => input)
+  .inputValidator((input: { accessCode: string; examPassword: string }) => input)
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const expectedPassword = process.env["STUDENT_EXAM_PASSWORD"];
+    if (!expectedPassword || data.examPassword !== expectedPassword) {
+      throw new Error("Contraseña de ingreso incorrecta.");
+    }
     const code = data.accessCode.trim().toUpperCase();
     if (code.length < 4) throw new Error("Código inválido");
     const { data: student } = await supabaseAdmin
       .from("students")
-      .select("id, full_name, course_id, active, courses(name, grade)")
+      .select("id, full_name, course_id, active, accessible_mode, courses(name, grade)")
       .eq("access_code", code)
       .single();
     if (!student || !student.active) {
@@ -99,7 +121,7 @@ export const studentLogin = createServerFn({ method: "POST" })
       courseName: course.name,
       grade: course.grade,
       examEnabled: window?.enabled ?? false,
-      durationMinutes: window?.duration_minutes ?? 30,
+      durationMinutes: Math.min(window?.duration_minutes ?? 30, 30),
       attempt: last
         ? {
             id: last.id,
@@ -137,8 +159,11 @@ export const startExam = createServerFn({ method: "POST" })
       return {
         attemptId: open.id,
         deadlineAt: open.deadline_at,
-        questions: open.question_snapshot as unknown as SnapshotQuestion[],
+        questions: (open.question_snapshot as unknown as SnapshotQuestion[]).map(toStudentQuestion),
         answers: (open.answers as AnswerMap) ?? {},
+        fullName: student.full_name,
+        courseName: course.name,
+        grade: course.grade,
       };
     }
     if (open) {
@@ -159,24 +184,36 @@ export const startExam = createServerFn({ method: "POST" })
 
     const { data: questions } = await supabaseAdmin
       .from("questions")
-      .select("id, type, prompt, options, correct_answer, explanation")
+      .select("id, type, prompt, options, correct_answer, explanation, image_url")
       .eq("grade", course.grade)
       .eq("status", "approved");
-    if (!questions || questions.length < 20) {
+    if (!questions) throw new Error("No se pudo cargar el banco de preguntas.");
+    const requiredTypes = ["multiple", "complete", "open", "image"] as const;
+    const byType = (t: (typeof requiredTypes)[number]) =>
+      shuffle(questions.filter((q) => q.type === t));
+    const pools = Object.fromEntries(requiredTypes.map((type) => [type, byType(type)])) as Record<
+      (typeof requiredTypes)[number],
+      typeof questions
+    >;
+    const accessibleMode = student.accessible_mode === true;
+    const counts: Record<(typeof requiredTypes)[number], number> = accessibleMode
+      ? { multiple: 3, complete: 2, open: 2, image: 3 }
+      : { multiple: 5, complete: 5, open: 5, image: 5 };
+    if (requiredTypes.some((type) => pools[type].length < counts[type])) {
       throw new Error("El examen aún no está listo. Avísale a tu profesor.");
     }
-    const byType = (t: string) => shuffle(questions.filter((q) => q.type === t)).slice(0, 5);
     const selected = shuffle([
-      ...byType("multiple"),
-      ...byType("complete"),
-      ...byType("open"),
-      ...byType("image"),
+      ...pools.multiple.slice(0, counts.multiple),
+      ...pools.complete.slice(0, counts.complete),
+      ...pools.open.slice(0, counts.open),
+      ...pools.image.slice(0, counts.image),
     ]).map((q) => ({
       ...q,
       options: q.options ? shuffle(q.options as string[]) : null,
     }));
 
-    const deadline = new Date(Date.now() + window.duration_minutes * 60_000);
+    const durationMinutes = Math.min(Math.max(window.duration_minutes || 30, 1), 30);
+    const deadline = new Date(Date.now() + durationMinutes * 60_000);
     const { data: attempt, error } = await supabaseAdmin
       .from("attempts")
       .insert({
@@ -192,8 +229,11 @@ export const startExam = createServerFn({ method: "POST" })
     return {
       attemptId: attempt.id,
       deadlineAt: deadline.toISOString(),
-      questions: selected,
+      questions: selected.map(toStudentQuestion),
       answers: {} as AnswerMap,
+      fullName: student.full_name,
+      courseName: course.name,
+      grade: course.grade,
     };
   });
 
@@ -203,21 +243,35 @@ export const saveAnswers = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await verifyStudent(data.studentId, data.accessCode);
     const { data: attempt } = await supabaseAdmin
       .from("attempts")
-      .select("id, student_id, submitted_at, deadline_at")
+      .select("id, student_id, submitted_at, deadline_at, answers, question_snapshot")
       .eq("id", data.attemptId)
       .single();
     if (!attempt || attempt.student_id !== data.studentId) throw new Error("Intento inválido");
     if (attempt.submitted_at) return { saved: false };
-    await supabaseAdmin.from("attempts").update({ answers: data.answers }).eq("id", attempt.id);
+    const snapshot = attempt.question_snapshot as unknown as SnapshotQuestion[];
+    if (new Date(attempt.deadline_at) <= new Date()) {
+      await finalizeAttempt(supabaseAdmin, attempt, true);
+      return { saved: false, submitted: true };
+    }
+    const answers = keepAttemptAnswers(snapshot, data.answers);
+    await supabaseAdmin.from("attempts").update({ answers }).eq("id", attempt.id);
     return { saved: true };
   });
 
 export const logAttemptEvent = createServerFn({ method: "POST" })
   .inputValidator((input: { studentId: string; accessCode: string; attemptId: string; eventType: string }) => input)
   .handler(async ({ data }) => {
-    const { supabaseAdmin } = await verifyStudent(data.studentId, data.accessCode);
-    const allowed = ["tab_hidden", "tab_visible", "window_blur", "window_focus"];
+    const { supabaseAdmin, student } = await verifyStudent(data.studentId, data.accessCode);
+    const allowed = ["tab_hidden", "tab_visible", "window_blur", "window_focus", "fullscreen_exit"];
     if (!allowed.includes(data.eventType)) return { logged: false };
+    const { data: attempt } = await supabaseAdmin
+      .from("attempts")
+      .select("id, student_id, submitted_at")
+      .eq("id", data.attemptId)
+      .single();
+    if (!attempt || attempt.student_id !== student.id || attempt.submitted_at) {
+      return { logged: false };
+    }
     await supabaseAdmin.from("attempt_events").insert({
       attempt_id: data.attemptId,
       event_type: data.eventType,
@@ -257,10 +311,14 @@ export const submitExam = createServerFn({ method: "POST" })
     if (!attempt || attempt.student_id !== data.studentId) throw new Error("Intento inválido");
     if (attempt.submitted_at) return { score: attempt.score, already: true };
     const auto = new Date(attempt.deadline_at) <= new Date();
-    await supabaseAdmin.from("attempts").update({ answers: data.answers }).eq("id", attempt.id);
+    const snapshot = attempt.question_snapshot as unknown as SnapshotQuestion[];
+    const answers = auto
+      ? ((attempt.answers as AnswerMap) ?? {})
+      : keepAttemptAnswers(snapshot, data.answers);
+    await supabaseAdmin.from("attempts").update({ answers }).eq("id", attempt.id);
     const score = await finalizeAttempt(
       supabaseAdmin,
-      { ...attempt, answers: data.answers },
+      { ...attempt, answers },
       auto,
     );
     return { score, already: false };
@@ -269,7 +327,7 @@ export const submitExam = createServerFn({ method: "POST" })
 export const getResult = createServerFn({ method: "POST" })
   .inputValidator((input: { studentId: string; accessCode: string }) => input)
   .handler(async ({ data }) => {
-    const { supabaseAdmin } = await verifyStudent(data.studentId, data.accessCode);
+    const { supabaseAdmin, student } = await verifyStudent(data.studentId, data.accessCode);
     const { data: attempt } = await supabaseAdmin
       .from("attempts")
       .select("*")
@@ -281,15 +339,24 @@ export const getResult = createServerFn({ method: "POST" })
     if (!attempt) throw new Error("Aún no tienes un examen entregado.");
     const snapshot = attempt.question_snapshot as SnapshotQuestion[];
     const answers = (attempt.answers as AnswerMap) ?? {};
+    const { data: events } = await supabaseAdmin
+      .from("attempt_events")
+      .select("event_type, created_at")
+      .eq("attempt_id", attempt.id)
+      .order("created_at", { ascending: true });
     return {
+      fullName: student.full_name,
+      courseName: (student.courses as unknown as { name: string }).name,
       score: attempt.score,
       startedAt: attempt.started_at,
       submittedAt: attempt.submitted_at,
       autoSubmitted: attempt.auto_submitted,
+      events: events ?? [],
       review: snapshot.map((q) => ({
         id: q.id,
         type: q.type,
         prompt: q.prompt,
+        image_url: q.image_url,
         options: q.options,
         given: answers[q.id] ?? null,
         correct: gradeQuestion(q, answers[q.id]),

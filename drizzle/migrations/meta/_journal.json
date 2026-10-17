@@ -36,6 +36,20 @@
       "when": 1792109587309,
       "tag": "0004_first_user_teacher",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792260000000,
+      "tag": "0005_secure_teacher_bootstrap",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792260100000,
+      "tag": "0006_private_accessible_mode",
+      "breakpoints": true
     }
   ]
 }

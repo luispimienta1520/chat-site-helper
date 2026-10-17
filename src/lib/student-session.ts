@@ -1,6 +1,9 @@
 export interface StudentSession {
   studentId: string;
   accessCode: string;
+  fullName?: string;
+  courseName?: string;
+  grade?: number;
 }
 
 export function readStudentSession(): StudentSession | null {

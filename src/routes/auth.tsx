@@ -1,6 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { createTeacherAccount } from "@/lib/teacher.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,9 +27,11 @@ function AuthPage() {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [bootstrapCode, setBootstrapCode] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const createTeacher = useServerFn(createTeacherAccount);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -35,13 +39,10 @@ function AuthPage() {
     setLoading(true);
     try {
       if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: window.location.origin },
-        });
+        await createTeacher({ data: { email, password, bootstrapCode } });
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        setMessage("Cuenta creada. Revisa tu correo para confirmarla y luego inicia sesión.");
+        navigate({ to: "/docente" });
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -63,7 +64,7 @@ function AuthPage() {
           <CardDescription>
             {mode === "login"
               ? "Inicia sesión con tu correo de docente."
-              : "Crea la cuenta de docente. La primera cuenta registrada obtiene permisos de administración."}
+              : "Crea la cuenta autorizada para administrar el quiz."}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -79,6 +80,22 @@ function AuthPage() {
                 autoComplete="email"
               />
             </div>
+            {mode === "signup" && (
+              <div className="grid gap-2">
+                <Label htmlFor="bootstrap-code">Código privado de configuración</Label>
+                <Input
+                  id="bootstrap-code"
+                  type="password"
+                  value={bootstrapCode}
+                  onChange={(e) => setBootstrapCode(e.target.value)}
+                  required
+                  autoComplete="off"
+                />
+                <p className="text-xs text-muted-foreground">
+                  El correo y este código deben coincidir con los secretos privados configurados por el dueño del proyecto Lovable.
+                </p>
+              </div>
+            )}
             <div className="grid gap-2">
               <Label htmlFor="password">Contraseña</Label>
               <Input
@@ -87,7 +104,7 @@ function AuthPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                minLength={8}
+                minLength={mode === "signup" ? 12 : 8}
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
               />
             </div>

@@ -29,6 +29,7 @@ interface Q {
   type: "multiple" | "complete" | "open" | "image";
   prompt: string;
   options: string[] | null;
+  image_url?: string | null;
 }
 
 const TYPE_LABEL: Record<Q["type"], string> = {
@@ -48,6 +49,14 @@ function splitPrompt(prompt: string): { text: string; diagram: string | null } {
   return { text: `${first}\n${last}`, diagram: middle || null };
 }
 
+function unitTitle(grade?: number) {
+  if (grade === 6 || grade === 7) return "Unidad 4: Introducción al desarrollo de videojuegos con Scratch";
+  if (grade === 8) return "Unidad 4: Diseño de algoritmos y programación visual";
+  if (grade === 9 || grade === 10) return "Unidad 4: Desarrollo de aplicaciones móviles";
+  if (grade === 11) return "Unidad 4: Diseño y gestión de bases de datos relacionales con Microsoft Access";
+  return "Unidad 4 · Programación";
+}
+
 function ExamPage() {
   const navigate = useNavigate();
   const [session, setSession] = useState<StudentSession | null>(null);
@@ -59,6 +68,8 @@ function ExamPage() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [largeText, setLargeText] = useState(false);
+  const [questionIndex, setQuestionIndex] = useState(0);
+  const [focusNotice, setFocusNotice] = useState(false);
   const submittedRef = useRef(false);
   const answersRef = useRef(answers);
   answersRef.current = answers;
@@ -79,6 +90,7 @@ function ExamPage() {
     start({ data: s })
       .then((r) => {
         setQuestions(r.questions as Q[]);
+        if (r.questions.length <= 10) setLargeText(true);
         setAnswers(r.answers);
         setAttemptId(r.attemptId);
         setDeadline(new Date(r.deadlineAt).getTime());
@@ -125,13 +137,28 @@ function ExamPage() {
   // Visibility events
   useEffect(() => {
     if (!session || !attemptId) return;
+    let leftPage = false;
     const onVis = () => {
+      if (document.hidden) leftPage = true;
+      else if (leftPage) {
+        leftPage = false;
+        setFocusNotice(true);
+      }
       logEvent({
         data: { ...session, attemptId, eventType: document.hidden ? "tab_hidden" : "tab_visible" },
       }).catch(() => {});
     };
+    const onFullscreen = () => {
+      if (!document.fullscreenElement) {
+        logEvent({ data: { ...session, attemptId, eventType: "fullscreen_exit" } }).catch(() => {});
+      }
+    };
     document.addEventListener("visibilitychange", onVis);
-    return () => document.removeEventListener("visibilitychange", onVis);
+    document.addEventListener("fullscreenchange", onFullscreen);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      document.removeEventListener("fullscreenchange", onFullscreen);
+    };
   }, [session, attemptId]);
 
   function setAnswer(id: string, value: string) {
@@ -176,9 +203,14 @@ function ExamPage() {
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-2">
             <img src={mascot} alt="" width={36} height={36} />
-            <span className="text-sm font-medium text-muted-foreground">
-              {answered}/{questions.length} respondidas
-            </span>
+            <div className="leading-tight">
+              <p className="max-w-[11rem] truncate text-sm font-semibold" title={session?.fullName}>
+                {session?.fullName ?? "Estudiante"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {session?.courseName ?? "Programación"} · {answered}/{questions.length}
+              </p>
+            </div>
           </div>
           <div
             className={`rounded-full px-4 py-1.5 font-display text-lg font-bold tabular-nums ${lowTime ? "bg-destructive text-destructive-foreground" : "bg-secondary text-secondary-foreground"}`}
@@ -188,19 +220,40 @@ function ExamPage() {
             {String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")}
           </div>
           <Button variant="outline" size="sm" onClick={toggleLarge} aria-pressed={largeText}>
-            {largeText ? "Letra normal" : "Letra grande"}
+            {largeText ? "Lectura normal" : "Lectura clara"}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}
+            aria-label="Activar pantalla completa"
+          >
+            Pantalla completa
           </Button>
         </div>
       </header>
 
       <main className="mx-auto max-w-3xl px-4 py-6">
+        {focusNotice && (
+          <div role="status" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+            <Card className="w-full max-w-md shadow-xl">
+              <CardContent className="space-y-4 p-6 text-center">
+                <p className="text-xl font-bold">El examen dejó de estar visible</p>
+                <p className="text-muted-foreground">El cambio quedó registrado. Puedes continuar con tu examen.</p>
+                <Button size="lg" className="w-full" onClick={() => setFocusNotice(false)}>Continuar examen</Button>
+              </CardContent>
+            </Card>
+          </div>
+        )}
         <p className="mb-6 rounded-lg bg-muted px-4 py-3 text-sm">
-          Tienes 30 minutos. Tus respuestas se guardan solas. Usa el botón 🔊 para escuchar una pregunta.
-          Al terminar el tiempo, el examen se entrega automáticamente.
+          {unitTitle(session?.grade)}. Tienes 30 minutos. Tus respuestas se guardan solas. Usa el botón de lectura en voz alta si lo necesitas.
+          Al terminar el tiempo, el examen se entrega automáticamente. Se registran las salidas de la pestaña y de pantalla completa, pero no qué página se abrió; son señales, no prueba de copia.
         </p>
 
         <ol className="flex flex-col gap-6">
-          {questions.map((q, i) => {
+          {(largeText ? [questions[questionIndex]] : questions).map((q, visibleIndex) => {
+            if (!q) return null;
+            const i = largeText ? questionIndex : visibleIndex;
             const { text, diagram } = q.type === "image" ? splitPrompt(q.prompt) : { text: q.prompt, diagram: null };
             return (
               <li key={q.id}>
@@ -211,7 +264,7 @@ function ExamPage() {
                         <span className="text-xs font-semibold uppercase tracking-wide text-primary">
                           Pregunta {i + 1} · {TYPE_LABEL[q.type]}
                         </span>
-                        <p className="mt-1 whitespace-pre-line font-semibold">{text}</p>
+                        <p className={`mt-1 whitespace-pre-line font-semibold ${largeText ? "text-2xl leading-relaxed" : ""}`}>{text}</p>
                       </div>
                       <Button
                         variant="ghost"
@@ -222,7 +275,17 @@ function ExamPage() {
                         🔊
                       </Button>
                     </div>
-                    {diagram && <div className="code-block">{diagram}</div>}
+                    {q.image_url ? (
+                      <img
+                        src={q.image_url}
+                        alt={`Imagen para la pregunta ${i + 1}`}
+                        className="mx-auto max-h-80 rounded-lg border object-contain"
+                      />
+                    ) : diagram ? (
+                      <div className="code-block" role="img" aria-label={`Diagrama de la pregunta ${i + 1}`}>
+                        {diagram}
+                      </div>
+                    ) : null}
 
                     {q.options ? (
                       <div className="flex flex-col gap-2" role="radiogroup">
@@ -235,7 +298,7 @@ function ExamPage() {
                               role="radio"
                               aria-checked={selected}
                               onClick={() => setAnswer(q.id, opt)}
-                              className={`min-h-12 rounded-lg border-2 px-4 py-3 text-left transition-colors ${selected ? "border-primary bg-primary/10 font-semibold" : "border-border bg-card hover:border-primary/50"}`}
+                              className={`min-h-12 rounded-lg border-2 px-4 py-3 text-left transition-colors ${largeText ? "min-h-16 text-xl leading-relaxed" : ""} ${selected ? "border-primary bg-primary/10 font-semibold" : "border-border bg-card hover:border-primary/50"}`}
                             >
                               {opt}
                             </button>
@@ -266,6 +329,14 @@ function ExamPage() {
             );
           })}
         </ol>
+
+        {largeText && (
+          <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border bg-card p-3">
+            <Button type="button" variant="outline" disabled={questionIndex === 0} onClick={() => setQuestionIndex((index) => Math.max(0, index - 1))}>Anterior</Button>
+            <span className="text-center font-semibold">Pregunta {questionIndex + 1} de {questions.length}</span>
+            <Button type="button" variant="outline" disabled={questionIndex === questions.length - 1} onClick={() => setQuestionIndex((index) => Math.min(questions.length - 1, index + 1))}>Siguiente</Button>
+          </div>
+        )}
 
         <div className="mt-8 flex flex-col items-center gap-3">
           <p className="text-sm text-muted-foreground">

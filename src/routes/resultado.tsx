@@ -52,17 +52,34 @@ function ResultPage() {
   if (!result) return <div className="flex min-h-screen items-center justify-center">Cargando…</div>;
 
   const correct = result.review.filter((r) => r.correct).length;
+  const elapsedSeconds = Math.max(
+    0,
+    Math.round((new Date(result.submittedAt ?? result.startedAt).getTime() - new Date(result.startedAt).getTime()) / 1000),
+  );
+  const tabLeaves = result.events.filter((event) => event.event_type === "tab_hidden").length;
+  const fullscreenExits = result.events.filter((event) => event.event_type === "fullscreen_exit").length;
+  const durationLabel = `${Math.floor(elapsedSeconds / 60)} min ${String(elapsedSeconds % 60).padStart(2, "0")} s`;
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       <Card className="mb-8 overflow-hidden">
         <CardContent className="flex flex-col items-center gap-2 bg-secondary p-8 text-center">
           <img src={mascot} alt="" width={90} height={90} />
+          <p className="text-lg font-semibold">{result.fullName} · {result.courseName}</p>
           <p className="text-sm font-semibold uppercase tracking-wide text-secondary-foreground">Tu nota final</p>
           <p className="font-display text-6xl font-extrabold text-primary">{Number(result.score).toFixed(1)}</p>
           <p className="text-secondary-foreground">
             {correct} de {result.review.length} respuestas correctas · escala de 0 a 5
           </p>
+          <div className="mt-3 grid w-full max-w-md grid-cols-1 gap-2 text-sm text-secondary-foreground sm:grid-cols-3">
+            <p><strong>Estudiante:</strong> {result.fullName}</p>
+            <p><strong>Curso:</strong> {result.courseName}</p>
+            <p><strong>Duración:</strong> {durationLabel}</p>
+          </div>
+          <div className="mt-2 grid w-full max-w-md grid-cols-1 gap-1 text-sm text-secondary-foreground sm:grid-cols-2">
+            <p><strong>Salidas de la pestaña:</strong> {tabLeaves}</p>
+            <p><strong>Salidas de pantalla completa:</strong> {fullscreenExits}</p>
+          </div>
           {result.autoSubmitted && (
             <p className="text-sm text-muted-foreground">Entregado automáticamente al terminar el tiempo.</p>
           )}
@@ -79,6 +96,7 @@ function ResultPage() {
                   <p className="whitespace-pre-line font-semibold">
                     {i + 1}. {r.prompt}
                   </p>
+                {r.image_url && <img src={r.image_url} alt={`Imagen de la pregunta ${i + 1}`} className="max-h-72 rounded-lg border object-contain" />}
                   <span
                     className={`shrink-0 rounded-full px-3 py-1 text-sm font-bold ${r.correct ? "bg-success text-success-foreground" : "bg-destructive text-destructive-foreground"}`}
                   >

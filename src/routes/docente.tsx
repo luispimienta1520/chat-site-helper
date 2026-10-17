@@ -1,0 +1,640 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { supabase } from "@/integrations/supabase/client";
+import mascot from "@/assets/mascot.png";
+
+export const Route = createFileRoute("/docente")({
+  head: () => ({
+    meta: [
+      { title: "Panel docente — Quiz de Programación" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: TeacherPage,
+});
+
+type Course = { id: string; name: string; grade: number };
+type Student = {
+  id: string;
+  full_name: string;
+  course_id: string;
+  active: boolean;
+  accessible_mode: boolean;
+  created_at: string;
+  courses: { name: string; grade: number } | null;
+};
+type QuestionType = "multiple" | "complete" | "open" | "image";
+type Question = {
+  id: string;
+  grade: number;
+  type: QuestionType;
+  prompt: string;
+  options: string[] | null;
+  correct_answer: string | null;
+  explanation: string | null;
+  image_url: string | null;
+  status: "draft" | "approved";
+  needs_review: boolean;
+};
+type ExamWindow = { id: string; grade: number; enabled: boolean; duration_minutes: number };
+type Attempt = {
+  id: string;
+  student_id: string;
+  course_id: string;
+  grade: number;
+  started_at: string;
+  deadline_at: string;
+  submitted_at: string | null;
+  auto_submitted: boolean;
+  score: number | null;
+  answers: Record<string, string>;
+  question_snapshot: Question[];
+  students: { full_name: string } | null;
+  courses: { name: string } | null;
+};
+type AttemptEvent = { attempt_id: string; event_type: string; created_at: string };
+type Credential = { name: string; course: string; code: string };
+type QuestionDraft = {
+  id?: string;
+  grade: number;
+  type: QuestionType;
+  prompt: string;
+  optionsText: string;
+  correctAnswer: string;
+  explanation: string;
+  imageUrl: string;
+};
+
+const GRADES = [6, 7, 8, 9, 10, 11];
+const QUESTION_TYPES: { value: QuestionType; label: string }[] = [
+  { value: "multiple", label: "Selección múltiple" },
+  { value: "complete", label: "Completar" },
+  { value: "open", label: "Respuesta con palabras propias" },
+  { value: "image", label: "Análisis de imagen o diagrama" },
+];
+const TABS = [
+  ["resultados", "Resultados"],
+  ["estudiantes", "Estudiantes"],
+  ["preguntas", "Preguntas"],
+  ["examenes", "Exámenes"],
+] as const;
+
+const blankQuestion = (grade = 6): QuestionDraft => ({
+  grade,
+  type: "multiple",
+  prompt: "",
+  optionsText: "",
+  correctAnswer: "",
+  explanation: "",
+  imageUrl: "",
+});
+
+function makeAccessCode() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
+}
+
+function csvCell(value: unknown) {
+  const text = String(value ?? "");
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+function downloadCsv(filename: string, rows: unknown[][]) {
+  const contents = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
+  const url = URL.createObjectURL(new Blob([contents], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function normalized(text: string) {
+  return text.toLocaleLowerCase("es-CO").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
+
+function openAnswerIsCorrect(answer: string, rubric: string) {
+  const words = normalized(rubric).split(/[^a-zñ0-9]+/).filter((word) => word.length >= 5);
+  if (normalized(answer).length < 10 || !words.length) return false;
+  return words.filter((word) => normalized(answer).includes(word)).length / words.length >= 0.25;
+}
+
+function isCorrect(question: Question, answer: string | undefined) {
+  if (!answer || !question.correct_answer) return false;
+  const correct = normalized(question.correct_answer);
+  if (question.type === "multiple" || question.type === "image") return normalized(answer) === correct;
+  if (question.type === "complete") return question.correct_answer.split("|").some((part) => normalized(part) === normalized(answer));
+  return openAnswerIsCorrect(answer, question.correct_answer);
+}
+
+function dateTime(value: string | null) {
+  if (!value) return "En curso";
+  return new Intl.DateTimeFormat("es-CO", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+}
+
+function durationSeconds(startedAt: string, submittedAt: string | null) {
+  if (!submittedAt) return null;
+  return Math.max(0, Math.round((Date.parse(submittedAt) - Date.parse(startedAt)) / 1000));
+}
+
+function TeacherPage() {
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [authorized, setAuthorized] = useState(false);
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("resultados");
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [windows, setWindows] = useState<ExamWindow[]>([]);
+  const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [events, setEvents] = useState<AttemptEvent[]>([]);
+  const [courseFilter, setCourseFilter] = useState("all");
+  const [studentSearch, setStudentSearch] = useState("");
+  const [studentName, setStudentName] = useState("");
+  const [studentCourse, setStudentCourse] = useState("");
+  const [editingStudentId, setEditingStudentId] = useState("");
+  const [editingStudentName, setEditingStudentName] = useState("");
+  const [bulkText, setBulkText] = useState("");
+  const [credentials, setCredentials] = useState<Credential[]>([]);
+  const [questionGrade, setQuestionGrade] = useState(6);
+  const [questionDraft, setQuestionDraft] = useState<QuestionDraft | null>(null);
+  const [selectedAttemptId, setSelectedAttemptId] = useState("");
+
+  async function loadData() {
+    const results = await Promise.all([
+      supabase.from("courses").select("id,name,grade").order("grade").order("name"),
+        supabase.from("students").select("id,full_name,course_id,active,accessible_mode,created_at,courses(name,grade)").order("full_name"),
+      supabase.from("questions").select("*").order("grade").order("created_at", { ascending: false }),
+      supabase.from("exam_windows").select("*").order("grade"),
+      supabase
+        .from("attempts")
+        .select("id,student_id,course_id,grade,started_at,deadline_at,submitted_at,auto_submitted,score,answers,question_snapshot,students(full_name),courses(name)")
+        .order("started_at", { ascending: false }),
+      supabase.from("attempt_events").select("attempt_id,event_type,created_at").order("created_at"),
+    ]);
+    const failed = results.find((result) => result.error);
+    if (failed?.error) throw failed.error;
+    setCourses((results[0].data ?? []) as Course[]);
+    setStudents((results[1].data ?? []) as Student[]);
+    setQuestions((results[2].data ?? []) as Question[]);
+    setWindows((results[3].data ?? []) as ExamWindow[]);
+    setAttempts((results[4].data ?? []) as Attempt[]);
+    setEvents((results[5].data ?? []) as AttemptEvent[]);
+  }
+
+  useEffect(() => {
+    let active = true;
+    async function initialize() {
+      try {
+        const { data: { user }, error: userError } = await supabase.auth.getUser();
+        if (userError || !user) {
+          navigate({ to: "/auth" });
+          return;
+        }
+        const { data: role, error: roleError } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        if (roleError) throw roleError;
+        if (role?.role !== "teacher") {
+          setMessage("Esta cuenta no tiene permisos de docente.");
+          return;
+        }
+        setEmail(user.email ?? "");
+        await loadData();
+        if (active) setAuthorized(true);
+      } catch (error) {
+        if (active) setMessage(error instanceof Error ? error.message : "No se pudo abrir el panel.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void initialize();
+    return () => { active = false; };
+  }, []);
+
+  async function refresh() {
+    try {
+      await loadData();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No se pudieron actualizar los datos.");
+    }
+  }
+
+  async function signOut() {
+    await supabase.auth.signOut();
+    navigate({ to: "/auth" });
+  }
+
+  async function addStudents(rows: { name: string; course: Course }[]) {
+    const existing = new Set(students.map((student) => `${student.course_id}|${normalized(student.full_name)}`));
+    const fresh = rows.filter((row) => {
+      const key = `${row.course.id}|${normalized(row.name)}`;
+      if (existing.has(key)) return false;
+      existing.add(key);
+      return true;
+    });
+    if (!fresh.length) {
+      setMessage("No se agregaron estudiantes: ya estaban en el curso o no había filas válidas.");
+      return;
+    }
+    const generated = fresh.map((row) => ({
+      full_name: row.name.trim(),
+      course_id: row.course.id,
+      access_code: makeAccessCode(),
+      active: true,
+    }));
+    const { data, error } = await supabase.from("students").insert(generated).select("full_name,course_id,access_code");
+    if (error) throw error;
+    const credentialsCreated = (data ?? []).map((student) => ({
+      name: student.full_name,
+      course: courses.find((course) => course.id === student.course_id)?.name ?? "",
+      code: student.access_code,
+    }));
+    setCredentials(credentialsCreated);
+    setMessage(`Se agregaron ${credentialsCreated.length} estudiantes. Guarda y entrega sus códigos individuales.`);
+    await refresh();
+  }
+
+  async function addOneStudent(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const course = courses.find((item) => item.id === studentCourse);
+    if (!course || !studentName.trim()) return;
+    try {
+      await addStudents([{ name: studentName.trim(), course }]);
+      setStudentName("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No se pudo guardar al estudiante.");
+    }
+  }
+
+  async function importStudents(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const parsed = bulkText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).flatMap((line) => {
+      const [rawCourse, ...nameParts] = line.split(/[;\t]/);
+      const courseName = rawCourse?.trim().toUpperCase().replace(/\s+/g, "");
+      const name = nameParts.join(";").trim().replace(/^"(.*)"$/, "$1").replaceAll('""', '"');
+      const course = courses.find((item) => item.name.toUpperCase() === courseName);
+      return course && name ? [{ name, course }] : [];
+    });
+    if (!parsed.length) {
+      setMessage("No encontré filas válidas. Usa una fila por estudiante con el formato 6A;APELLIDO NOMBRE.");
+      return;
+    }
+    try {
+      await addStudents(parsed);
+      setBulkText("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No se pudo importar el listado.");
+    }
+  }
+
+  async function toggleStudent(student: Student) {
+    const { error } = await supabase.from("students").update({ active: !student.active }).eq("id", student.id);
+    if (error) setMessage(error.message);
+    else await refresh();
+  }
+
+  async function saveStudentName(student: Student) {
+    const fullName = editingStudentName.trim();
+    if (!fullName) {
+      setMessage("El nombre no puede quedar vacío.");
+      return;
+    }
+    const { error } = await supabase.from("students").update({ full_name: fullName }).eq("id", student.id);
+    if (error) setMessage(error.message);
+    else {
+      setEditingStudentId("");
+      setEditingStudentName("");
+      setMessage("Nombre actualizado.");
+      await refresh();
+    }
+  }
+
+  async function regenerateCode(student: Student) {
+    const code = makeAccessCode();
+    const { error } = await supabase.from("students").update({ access_code: code }).eq("id", student.id);
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+    setCredentials([{ name: student.full_name, course: student.courses?.name ?? "", code }]);
+    setMessage(`Código nuevo para ${student.full_name}. Guarda el código y entrégalo al estudiante.`);
+    await refresh();
+  }
+
+  async function saveQuestion(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!questionDraft) return;
+    const options = questionDraft.optionsText.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+    if ((questionDraft.type === "multiple" || questionDraft.type === "image") && options.length < 2) {
+      setMessage("Las preguntas de selección necesitan al menos dos opciones, una por línea.");
+      return;
+    }
+    if ((questionDraft.type === "multiple" || questionDraft.type === "image") && !options.some((item) => normalized(item) === normalized(questionDraft.correctAnswer))) {
+      setMessage("La respuesta correcta debe coincidir con una de las opciones escritas.");
+      return;
+    }
+    const payload = {
+      grade: questionDraft.grade,
+      type: questionDraft.type,
+      prompt: questionDraft.prompt.trim(),
+      options: questionDraft.type === "multiple" || questionDraft.type === "image" ? options : null,
+      correct_answer: questionDraft.correctAnswer.trim(),
+      explanation: questionDraft.explanation.trim() || null,
+      image_url: questionDraft.imageUrl.trim() || null,
+      status: "draft" as const,
+      needs_review: false,
+    };
+    const result = questionDraft.id
+      ? await supabase.from("questions").update(payload).eq("id", questionDraft.id)
+      : await supabase.from("questions").insert(payload);
+    if (result.error) {
+      setMessage(result.error.message);
+      return;
+    }
+    setQuestionDraft(null);
+    setMessage("Pregunta guardada como borrador. Revísala y apruébala antes de habilitar el examen.");
+    await refresh();
+  }
+
+  async function toggleQuestionStatus(question: Question) {
+    const status = question.status === "approved" ? "draft" : "approved";
+    const { error } = await supabase.from("questions").update({ status }).eq("id", question.id);
+    if (error) setMessage(error.message);
+    else await refresh();
+  }
+
+  async function setExamEnabled(window: ExamWindow) {
+    const { error } = await supabase
+      .from("exam_windows")
+      .update({ enabled: !window.enabled, duration_minutes: 30 })
+      .eq("id", window.id);
+    if (error) setMessage(error.message);
+    else {
+      setMessage(`Examen de ${window.grade}º ${!window.enabled ? "habilitado" : "cerrado"}. Duración máxima: 30 minutos.`);
+      await refresh();
+    }
+  }
+
+  const filteredStudents = useMemo(() => students.filter((student) => {
+    const matchesCourse = courseFilter === "all" || student.course_id === courseFilter;
+    return matchesCourse && normalized(student.full_name).includes(normalized(studentSearch));
+  }), [students, courseFilter, studentSearch]);
+
+  const filteredAttempts = useMemo(() => attempts.filter((attempt) => {
+    const matchesCourse = courseFilter === "all" || attempt.course_id === courseFilter;
+    return matchesCourse && normalized(attempt.students?.full_name ?? "").includes(normalized(studentSearch));
+  }), [attempts, courseFilter, studentSearch]);
+
+  const selectedAttempt = attempts.find((attempt) => attempt.id === selectedAttemptId) ?? null;
+  const questionsByGrade = questions.filter((question) => question.grade === questionGrade);
+
+  function exportResults() {
+    const rows: unknown[][] = [["Estudiante", "Curso", "Grado", "Nota / 5", "Inicio", "Entrega", "Duración (segundos)", "Salidas de pestaña", "Salidas de pantalla completa", "Entrega automática"]];
+    for (const attempt of filteredAttempts) {
+      const duration = durationSeconds(attempt.started_at, attempt.submitted_at);
+      const tabLeaves = events.filter((event) => event.attempt_id === attempt.id && event.event_type === "tab_hidden").length;
+      const fullscreenExits = events.filter((event) => event.attempt_id === attempt.id && event.event_type === "fullscreen_exit").length;
+      rows.push([
+        attempt.students?.full_name ?? "",
+        attempt.courses?.name ?? "",
+        attempt.grade,
+        attempt.score ?? "",
+        attempt.started_at,
+        attempt.submitted_at ?? "En curso",
+        duration ?? "",
+        tabLeaves,
+        fullscreenExits,
+        attempt.auto_submitted ? "Sí" : "No",
+      ]);
+    }
+    downloadCsv("resultados-quiz-programacion.csv", rows);
+  }
+
+  if (loading) return <div className="flex min-h-screen items-center justify-center">Cargando panel docente…</div>;
+  if (!authorized) {
+    return (
+      <main className="flex min-h-screen items-center justify-center px-4">
+        <Card className="max-w-md">
+          <CardHeader><CardTitle>Acceso restringido</CardTitle><CardDescription>{message || "Inicia sesión con una cuenta docente autorizada."}</CardDescription></CardHeader>
+          <CardContent><Button onClick={() => navigate({ to: "/auth" })}>Ir al acceso docente</Button></CardContent>
+        </Card>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-background px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-7xl">
+        <header className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-4 shadow-sm">
+          <div className="flex items-center gap-3">
+            <img src={mascot} alt="" width={56} height={56} />
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-wide text-primary">River International School</p>
+              <h1 className="text-2xl font-bold">Panel docente · Quiz de Programación</h1>
+              <p className="text-sm text-muted-foreground">4º periodo · {email}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={refresh}>Actualizar</Button>
+            <Button variant="outline" onClick={() => navigate({ to: "/" })}>Ver página del quiz</Button>
+            <Button variant="outline" onClick={signOut}>Cerrar sesión</Button>
+          </div>
+        </header>
+
+        {message && (
+          <div role="status" className="mb-4 flex items-start justify-between gap-4 rounded-xl border bg-card px-4 py-3 text-sm">
+            <span>{message}</span>
+            <button type="button" onClick={() => setMessage("")} aria-label="Cerrar mensaje" className="font-bold">×</button>
+          </div>
+        )}
+
+        <nav className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label="Secciones del panel docente">
+          {TABS.map(([value, label]) => (
+            <Button key={value} role="tab" aria-selected={tab === value} variant={tab === value ? "default" : "outline"} onClick={() => setTab(value)}>
+              {label}
+            </Button>
+          ))}
+        </nav>
+
+        {tab === "resultados" && (
+          <section className="space-y-4">
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div><CardTitle>Resultados e intentos</CardTitle><CardDescription>Las salidas registradas son señales para revisión; no demuestran por sí solas que se haya consultado otra página.</CardDescription></div>
+                  <Button onClick={exportResults}>Descargar resultados CSV</Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="mb-4 grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-1 text-sm font-medium">Curso
+                    <select className="h-11 rounded-md border bg-background px-3" value={courseFilter} onChange={(event) => setCourseFilter(event.target.value)}>
+                      <option value="all">Todos los cursos</option>
+                      {courses.map((course) => <option key={course.id} value={course.id}>{course.grade}º · {course.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="grid gap-1 text-sm font-medium">Buscar estudiante
+                    <Input value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Escribe el nombre" />
+                  </label>
+                </div>
+                <div className="overflow-x-auto rounded-lg border">
+                  <table className="w-full min-w-[980px] text-left text-sm">
+                    <thead className="bg-muted"><tr>{["Estudiante", "Curso", "Nota", "Duración", "Pestaña fuera", "Pantalla completa", "Estado", "Detalle"].map((heading) => <th key={heading} className="px-3 py-2">{heading}</th>)}</tr></thead>
+                    <tbody>
+                      {filteredAttempts.map((attempt) => {
+                        const duration = durationSeconds(attempt.started_at, attempt.submitted_at);
+                        const tabLeaves = events.filter((event) => event.attempt_id === attempt.id && event.event_type === "tab_hidden").length;
+                        const fullscreenExits = events.filter((event) => event.attempt_id === attempt.id && event.event_type === "fullscreen_exit").length;
+                        return (
+                          <tr key={attempt.id} className="border-t">
+                            <td className="px-3 py-2 font-medium">{attempt.students?.full_name ?? "Estudiante"}</td>
+                            <td className="px-3 py-2">{attempt.courses?.name ?? "—"} · {attempt.grade}º</td>
+                            <td className="px-3 py-2">{attempt.submitted_at ? `${Number(attempt.score ?? 0).toFixed(2)} / 5` : "En curso"}</td>
+                            <td className="px-3 py-2">{duration === null ? "En curso" : `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`}</td>
+                            <td className="px-3 py-2">{tabLeaves}</td>
+                            <td className="px-3 py-2">{fullscreenExits}</td>
+                            <td className="px-3 py-2">{attempt.auto_submitted ? "Tiempo agotado" : attempt.submitted_at ? "Entregado" : "En curso"}</td>
+                            <td className="px-3 py-2"><Button size="sm" variant="outline" onClick={() => setSelectedAttemptId(attempt.id)}>Ver</Button></td>
+                          </tr>
+                        );
+                      })}
+                      {!filteredAttempts.length && <tr><td colSpan={8} className="px-3 py-8 text-center text-muted-foreground">Todavía no hay intentos para este filtro.</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+            {selectedAttempt && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Detalle: {selectedAttempt.students?.full_name} · {selectedAttempt.courses?.name}</CardTitle>
+                  <CardDescription>Inicio: {dateTime(selectedAttempt.started_at)} · Entrega: {dateTime(selectedAttempt.submitted_at)} · Nota: {selectedAttempt.score === null ? "En curso" : `${Number(selectedAttempt.score).toFixed(2)} / 5`}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {events.filter((event) => event.attempt_id === selectedAttempt.id).length > 0 && (
+                    <details className="rounded-lg border p-3">
+                      <summary className="cursor-pointer font-semibold">Registro de pestañas y pantalla completa ({events.filter((event) => event.attempt_id === selectedAttempt.id).length})</summary>
+                      <ul className="mt-2 space-y-1 text-sm">
+                        {events.filter((event) => event.attempt_id === selectedAttempt.id).map((event, index) => <li key={`${event.created_at}-${index}`}>{dateTime(event.created_at)} · {event.event_type === "tab_hidden" ? "Pestaña fuera de vista" : event.event_type === "tab_visible" ? "Pestaña visible" : event.event_type === "fullscreen_exit" ? "Pantalla completa cerrada" : event.event_type}</li>)}
+                      </ul>
+                      <p className="mt-2 text-xs text-muted-foreground">El navegador puede cambiar de estado por motivos legítimos. El registro no identifica qué aplicación o página se abrió y no debe usarse como prueba única de copia.</p>
+                    </details>
+                  )}
+                  <ol className="space-y-3">
+                    {(selectedAttempt.question_snapshot ?? []).map((question, index) => {
+                      const answer = selectedAttempt.answers?.[question.id] ?? "";
+                      const correct = isCorrect(question, answer);
+                      return (
+                        <li key={question.id} className="rounded-lg border p-4">
+                          <p className="font-semibold">{index + 1}. {question.prompt}</p>
+                          {question.image_url && <img src={question.image_url} alt={`Imagen de pregunta ${index + 1}`} className="my-3 max-h-72 rounded border object-contain" />}
+                          <p className="mt-2"><span className="text-muted-foreground">Respuesta:</span> {answer || "Sin responder"} {selectedAttempt.submitted_at && (correct ? "✓ Correcta" : "✗ Incorrecta")}</p>
+                          {selectedAttempt.submitted_at && <p className="text-sm text-muted-foreground">Esperada: {question.correct_answer?.split("|")[0] ?? "—"}</p>}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </CardContent>
+              </Card>
+            )}
+          </section>
+        )}
+
+        {tab === "estudiantes" && (
+          <section className="space-y-4">
+            <Card>
+              <CardHeader><CardTitle>Agregar estudiantes</CardTitle><CardDescription>Los códigos individuales se muestran al crearlos. Entrégalos de forma privada.</CardDescription></CardHeader>
+              <CardContent className="grid gap-6 lg:grid-cols-2">
+                <form onSubmit={addOneStudent} className="space-y-3 rounded-xl border p-4">
+                  <h2 className="font-semibold">Registro individual</h2>
+                  <label className="grid gap-1 text-sm font-medium">Nombre completo<Input value={studentName} onChange={(event) => setStudentName(event.target.value)} required /></label>
+                  <label className="grid gap-1 text-sm font-medium">Curso<select className="h-11 rounded-md border bg-background px-3" value={studentCourse} onChange={(event) => setStudentCourse(event.target.value)} required>
+                    <option value="">Selecciona curso</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.grade}º · {course.name}</option>)}
+                  </select></label>
+                  <Button type="submit">Agregar estudiante y crear código</Button>
+                </form>
+                <form onSubmit={importStudents} className="space-y-3 rounded-xl border p-4">
+                  <h2 className="font-semibold">Importar listado por curso</h2>
+                  <p className="text-sm text-muted-foreground">Una fila por estudiante, con curso y punto y coma: <code>6A;APELLIDO NOMBRE</code>.</p>
+                  <label className="grid gap-1 text-sm font-medium">Cargar CSV o texto
+                    <Input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={async (event) => {
+                      const file = event.target.files?.[0];
+                      if (file) setBulkText(await file.text());
+                    }} />
+                  </label>
+                  <Textarea value={bulkText} onChange={(event) => setBulkText(event.target.value)} rows={7} placeholder={'6A;APELLIDO NOMBRE\n6A;APELLIDO NOMBRE\n6B;APELLIDO NOMBRE'} />
+                  <Button type="submit" variant="outline">Importar filas y generar códigos</Button>
+                </form>
+              </CardContent>
+            </Card>
+            {credentials.length > 0 && (
+              <Card>
+                <CardHeader><CardTitle>Códigos generados</CardTitle><CardDescription>Se muestran en esta sesión para que puedas guardarlos. No los compartas públicamente.</CardDescription></CardHeader>
+                <CardContent>
+                  <div className="mb-3 flex gap-2"><Button onClick={() => downloadCsv("codigos-estudiantes.csv", [["Nombre", "Curso", "Código"], ...credentials.map((item) => [item.name, item.course, item.code])])}>Descargar códigos CSV</Button><Button variant="outline" onClick={() => setCredentials([])}>Ocultar códigos</Button></div>
+                  <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th className="p-2">Nombre</th><th className="p-2">Curso</th><th className="p-2">Código</th></tr></thead><tbody>{credentials.map((item) => <tr key={`${item.course}-${item.name}-${item.code}`} className="border-t"><td className="p-2">{item.name}</td><td className="p-2">{item.course}</td><td className="p-2 font-mono font-bold tracking-wider">{item.code}</td></tr>)}</tbody></table></div>
+                </CardContent>
+              </Card>
+            )}
+            <Card>
+              <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Listado de estudiantes</CardTitle><CardDescription>{filteredStudents.length} registros. Los desactivados conservan historial. El formato de evaluación se gestiona de forma privada.</CardDescription></div><div className="flex gap-2"><Input aria-label="Buscar nombre" placeholder="Buscar nombre" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} /><select aria-label="Filtrar curso" className="rounded-md border bg-background px-2" value={courseFilter} onChange={(event) => setCourseFilter(event.target.value)}><option value="all">Todos los cursos</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.grade}º · {course.name}</option>)}</select></div></div></CardHeader>
+              <CardContent><div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-muted"><tr><th className="p-2">Estudiante</th><th className="p-2">Curso</th><th className="p-2">Estado</th><th className="p-2">Formato privado</th><th className="p-2">Acciones</th></tr></thead><tbody>{filteredStudents.map((student) => <tr key={student.id} className="border-t"><td className="p-2 font-medium">{editingStudentId === student.id ? <Input autoFocus value={editingStudentName} onChange={(event) => setEditingStudentName(event.target.value)} aria-label={`Corregir nombre de ${student.full_name}`} /> : <>{student.full_name}{/[?…]/.test(student.full_name) && <span className="ml-2 rounded bg-warning px-2 py-0.5 text-xs">Revisar nombre</span>}</>}</td><td className="p-2">{student.courses?.name ?? "—"}</td><td className="p-2">{student.active ? "Activo" : "Desactivado"}</td><td className="p-2"><Button size="sm" variant={student.accessible_mode ? "default" : "outline"} onClick={() => void supabase.from("students").update({ accessible_mode: !student.accessible_mode }).eq("id", student.id).then(({ error }) => { if (error) setMessage(error.message); else void refresh(); })}>{student.accessible_mode ? "Formato breve activo" : "Formato estándar"}</Button></td><td className="flex flex-wrap gap-2 p-2">{editingStudentId === student.id ? <><Button size="sm" onClick={() => saveStudentName(student)}>Guardar nombre</Button><Button size="sm" variant="ghost" onClick={() => setEditingStudentId("")}>Cancelar</Button></> : <><Button size="sm" variant="outline" onClick={() => { setEditingStudentId(student.id); setEditingStudentName(student.full_name); }}>Corregir nombre</Button><Button size="sm" variant="outline" onClick={() => regenerateCode(student)}>Nuevo código</Button><Button size="sm" variant="ghost" onClick={() => toggleStudent(student)}>{student.active ? "Desactivar" : "Activar"}</Button></>}</td></tr>)}{!filteredStudents.length && <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">No hay estudiantes para este filtro.</td></tr>}</tbody></table></div></CardContent>
+            </Card>
+          </section>
+        )}
+
+        {tab === "preguntas" && (
+          <section className="space-y-4">
+            <Card>
+              <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Banco de preguntas</CardTitle><CardDescription>El examen requiere al menos cinco preguntas aprobadas de cada tipo por grado.</CardDescription></div><div className="flex gap-2"><select className="h-10 rounded-md border bg-background px-3" value={questionGrade} onChange={(event) => setQuestionGrade(Number(event.target.value))}>{GRADES.map((grade) => <option key={grade} value={grade}>{grade}º</option>)}</select><Button onClick={() => setQuestionDraft(blankQuestion(questionGrade))}>Nueva pregunta</Button></div></div></CardHeader>
+              <CardContent>
+                <div className="mb-4 grid gap-2 sm:grid-cols-4">{QUESTION_TYPES.map((type) => <div key={type.value} className="rounded-lg bg-muted px-3 py-2 text-sm"><strong>{questionsByGrade.filter((question) => question.type === type.value && question.status === "approved").length}</strong> aprobadas · {type.label}</div>)}</div>
+                <div className="space-y-3">{questionsByGrade.map((question) => <article key={question.id} className="rounded-xl border p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3"><div className="max-w-4xl"><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-primary">{QUESTION_TYPES.find((item) => item.value === question.type)?.label}</p><p className="whitespace-pre-line font-medium">{question.prompt}</p>{question.image_url && <img src={question.image_url} alt="Vista previa de la pregunta" className="mt-2 max-h-48 rounded border object-contain" />}<p className="mt-2 text-sm text-muted-foreground">Respuesta: {question.correct_answer?.split("|")[0] ?? "—"}</p></div><div className="flex flex-wrap gap-2"><span className="rounded-full bg-muted px-3 py-1 text-xs">{question.status === "approved" ? "Aprobada" : "Borrador"}</span><Button size="sm" variant="outline" onClick={() => setQuestionDraft({ id: question.id, grade: question.grade, type: question.type, prompt: question.prompt, optionsText: (question.options ?? []).join("\n"), correctAnswer: question.correct_answer ?? "", explanation: question.explanation ?? "", imageUrl: question.image_url ?? "" })}>Editar</Button><Button size="sm" onClick={() => toggleQuestionStatus(question)}>{question.status === "approved" ? "Pasar a borrador" : "Aprobar"}</Button></div></div>
+                </article>)}{!questionsByGrade.length && <p className="py-8 text-center text-muted-foreground">No hay preguntas para este grado.</p>}</div>
+              </CardContent>
+            </Card>
+            {questionDraft && (
+              <Card>
+                <CardHeader><CardTitle>{questionDraft.id ? "Editar pregunta" : "Nueva pregunta"}</CardTitle><CardDescription>Las preguntas nuevas quedan como borrador y no aparecen en exámenes hasta que las apruebes.</CardDescription></CardHeader>
+                <CardContent><form onSubmit={saveQuestion} className="grid gap-4 md:grid-cols-2">
+                  <label className="grid gap-1 text-sm font-medium">Grado<select className="h-11 rounded-md border bg-background px-3" value={questionDraft.grade} onChange={(event) => setQuestionDraft({ ...questionDraft, grade: Number(event.target.value) })}>{GRADES.map((grade) => <option key={grade} value={grade}>{grade}º</option>)}</select></label>
+                  <label className="grid gap-1 text-sm font-medium">Tipo<select className="h-11 rounded-md border bg-background px-3" value={questionDraft.type} onChange={(event) => setQuestionDraft({ ...questionDraft, type: event.target.value as QuestionType })}>{QUESTION_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
+                  <label className="grid gap-1 text-sm font-medium md:col-span-2">Enunciado<Textarea value={questionDraft.prompt} onChange={(event) => setQuestionDraft({ ...questionDraft, prompt: event.target.value })} required rows={3} /></label>
+                  {(questionDraft.type === "multiple" || questionDraft.type === "image") && <label className="grid gap-1 text-sm font-medium">Opciones, una por línea<Textarea value={questionDraft.optionsText} onChange={(event) => setQuestionDraft({ ...questionDraft, optionsText: event.target.value })} required rows={5} /></label>}
+                  {questionDraft.type === "image" && <label className="grid gap-1 text-sm font-medium">URL de imagen o diagrama<Input value={questionDraft.imageUrl} onChange={(event) => setQuestionDraft({ ...questionDraft, imageUrl: event.target.value })} placeholder="https://…" /></label>}
+                  <label className="grid gap-1 text-sm font-medium">Respuesta correcta o rúbrica<Textarea value={questionDraft.correctAnswer} onChange={(event) => setQuestionDraft({ ...questionDraft, correctAnswer: event.target.value })} required rows={questionDraft.type === "open" ? 3 : 2} />{questionDraft.type === "complete" && <span className="font-normal text-muted-foreground">Puedes separar variantes válidas con |</span>}</label>
+                  <label className="grid gap-1 text-sm font-medium">Explicación<Textarea value={questionDraft.explanation} onChange={(event) => setQuestionDraft({ ...questionDraft, explanation: event.target.value })} rows={3} /></label>
+                  <div className="flex gap-2 md:col-span-2"><Button type="submit">Guardar borrador</Button><Button type="button" variant="outline" onClick={() => setQuestionDraft(null)}>Cancelar</Button></div>
+                </form></CardContent>
+              </Card>
+            )}
+          </section>
+        )}
+
+        {tab === "examenes" && (
+          <section className="space-y-4">
+            <Card><CardHeader><CardTitle>Habilitar exámenes por grado</CardTitle><CardDescription>Cada estudiante dispone de un intento. El temporizador se valida desde el servidor y nunca supera los 30 minutos.</CardDescription></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {GRADES.map((grade) => {
+                const window = windows.find((item) => item.grade === grade);
+                const approvedByType = QUESTION_TYPES.map((type) => questions.filter((question) => question.grade === grade && question.type === type.value && question.status === "approved").length);
+                const ready = approvedByType.every((count) => count >= 5);
+                return <article key={grade} className="rounded-xl border bg-card p-4"><div className="flex items-center justify-between"><h2 className="text-xl font-bold">Grado {grade}º</h2><span className={`rounded-full px-3 py-1 text-xs font-semibold ${window?.enabled ? "bg-success text-success-foreground" : "bg-muted"}`}>{window?.enabled ? "Abierto" : "Cerrado"}</span></div><p className="mt-1 text-sm text-muted-foreground">Unidad {grade === 11 ? "4: Bases de datos relacionales" : grade === 9 || grade === 10 ? "4: Aplicaciones móviles" : grade === 8 ? "4: Algoritmos y programación visual" : "4: Videojuegos con Scratch"}</p><p className="mt-3 text-sm">Banco aprobado: {approvedByType.join(" / ")} preguntas (5 por tipo)</p><p className="text-sm">Duración: 30 minutos</p><Button className="mt-4 w-full" variant={window?.enabled ? "outline" : "default"} disabled={!window || (!window.enabled && !ready)} onClick={() => window && setExamEnabled(window)}>{window?.enabled ? "Cerrar examen" : ready ? "Habilitar examen" : "Faltan preguntas aprobadas"}</Button></article>;
+              })}
+            </CardContent></Card>
+          </section>
+        )}
+      </div>
+    </main>
+  );
+}

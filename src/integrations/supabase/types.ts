@@ -191,6 +191,7 @@ export type Database = {
         Row: {
           access_code: string
           active: boolean
+          accessible_mode: boolean
           course_id: string
           created_at: string
           full_name: string
@@ -199,6 +200,7 @@ export type Database = {
         Insert: {
           access_code: string
           active?: boolean
+          accessible_mode?: boolean
           course_id: string
           created_at?: string
           full_name: string
@@ -207,6 +209,7 @@ export type Database = {
         Update: {
           access_code?: string
           active?: boolean
+          accessible_mode?: boolean
           course_id?: string
           created_at?: string
           full_name?: string

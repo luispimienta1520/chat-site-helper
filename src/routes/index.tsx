@@ -10,9 +10,9 @@ import mascot from "@/assets/mascot.png";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Quiz de Programación 4º Periodo — River International School" },
+      { title: "Quiz de Programación 4.º Periodo — River International School" },
       { name: "description", content: "Ingresa con tu código de estudiante para presentar el examen de programación del 4º periodo." },
-      { property: "og:title", content: "Quiz de Programación 4º Periodo — River International School" },
+      { property: "og:title", content: "Quiz de Programación 4.º Periodo — River International School" },
       { property: "og:description", content: "Ingresa con tu código de estudiante para presentar el examen de programación." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -23,6 +23,7 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   const [code, setCode] = useState("");
+  const [examPassword, setExamPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const login = useServerFn(studentLogin);
@@ -33,10 +34,16 @@ function Index() {
     setError("");
     setLoading(true);
     try {
-      const result = await login({ data: { accessCode: code } });
+      const result = await login({ data: { accessCode: code, examPassword } });
       sessionStorage.setItem(
         "quiz_student",
-        JSON.stringify({ studentId: result.studentId, accessCode: code.trim().toUpperCase() }),
+        JSON.stringify({
+          studentId: result.studentId,
+          accessCode: code.trim().toUpperCase(),
+          fullName: result.fullName,
+          courseName: result.courseName,
+          grade: result.grade,
+        }),
       );
       if (result.attempt?.submitted) {
         navigate({ to: "/resultado" });
@@ -56,19 +63,29 @@ function Index() {
         <div className="mb-6 flex flex-col items-center text-center">
           <img src={mascot} alt="Mascota lápiz del colegio" width={140} height={140} className="mb-3" />
           <p className="text-sm font-semibold uppercase tracking-wide text-primary">River International School</p>
-          <h1 className="mt-1 text-3xl font-bold text-foreground">Quiz de Programación</h1>
-          <p className="mt-1 text-muted-foreground">4º periodo · Profesor Luis Pimienta</p>
+          <h1 className="mt-1 text-3xl font-bold text-foreground">Quiz de Programación 4.º Periodo</h1>
+          <p className="mt-1 text-muted-foreground">Programación · Profesor: Luis Pimienta · 4.º periodo</p>
         </div>
 
         <Card>
           <CardHeader>
             <CardTitle>Ingreso de estudiantes</CardTitle>
             <CardDescription>
-              Escribe el código personal que te dio tu profesor. No compartas tu código con nadie.
+              Ingresa la contraseña del examen y tu código personal. No compartas tus datos de acceso.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+              <Input
+                type="password"
+                value={examPassword}
+                onChange={(e) => setExamPassword(e.target.value)}
+                placeholder="Contraseña del examen"
+                aria-label="Contraseña del examen"
+                className="h-14 text-center text-xl"
+                autoComplete="off"
+                required
+              />
               <Input
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
