@@ -67,7 +67,7 @@ function ResultPage() {
           <img src={mascot} alt="" width={90} height={90} />
           <p className="text-lg font-semibold">{result.fullName} · {result.courseName}</p>
           <p className="text-sm font-semibold uppercase tracking-wide text-secondary-foreground">Tu nota final</p>
-          <p className="font-display text-6xl font-extrabold text-primary">{Number(result.score).toFixed(1)}</p>
+          <p className="font-display text-6xl font-extrabold text-primary">{Number(result.score).toFixed(1)} <span className="text-2xl">/ 10</span></p>
           <p className="text-secondary-foreground">
             {correct} de {result.review.length} respuestas correctas · escala de 1 a 10
           </p>
