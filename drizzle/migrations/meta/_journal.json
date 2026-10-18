@@ -85,6 +85,13 @@
       "when": 1792368001000,
       "tag": "0011_exam_format_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792368002000,
+      "tag": "0012_convert_open_questions_to_true_false",
+      "breakpoints": true
     }
   ]
 }
