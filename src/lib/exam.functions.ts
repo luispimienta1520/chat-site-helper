@@ -380,7 +380,9 @@ async function finalizeAttempt(
   const snapshot = attempt.question_snapshot as SnapshotQuestion[];
   const answers = (attempt.answers as AnswerMap) ?? {};
   const correct = snapshot.filter((q) => gradeQuestion(q, answers[q.id])).length;
-  const score = Math.round((correct / snapshot.length) * 5 * 100) / 100;
+  // Map the percentage of correct answers to the school's 1–10 scale.
+  // Unanswered answers still count as incorrect; a fully incorrect exam is 1.00.
+  const score = Math.round((1 + (correct / snapshot.length) * 9) * 100) / 100;
   await supabaseAdmin
     .from("attempts")
     .update({

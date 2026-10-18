@@ -400,7 +400,7 @@ function TeacherPage() {
   const questionsByGrade = questions.filter((question) => question.grade === questionGrade);
 
   function exportResults() {
-    const rows: unknown[][] = [["Estudiante", "Curso", "Grado", "Código de examen", "Nota / 5", "Inicio", "Entrega", "Duración (segundos)", "Salidas de pestaña", "Salidas de pantalla completa", "Entrega automática"]];
+    const rows: unknown[][] = [["Estudiante", "Curso", "Grado", "Código de examen", "Nota / 10", "Inicio", "Entrega", "Duración (segundos)", "Salidas de pestaña", "Salidas de pantalla completa", "Entrega automática"]];
     for (const attempt of filteredAttempts) {
       const duration = durationSeconds(attempt.started_at, attempt.submitted_at);
       const tabLeaves = events.filter((event) => event.attempt_id === attempt.id && event.event_type === "tab_hidden").length;
@@ -502,7 +502,7 @@ function TeacherPage() {
                             <td className="px-3 py-2 font-medium">{attempt.student_name ?? "Estudiante"}</td>
                             <td className="px-3 py-2">{attempt.course_name ?? attempt.courses?.name ?? "—"} · {attempt.grade}º</td>
                             <td className="px-3 py-2">{attempt.exam_code ?? "—"}</td>
-                            <td className="px-3 py-2">{attempt.submitted_at ? `${Number(attempt.score ?? 0).toFixed(2)} / 5` : "En curso"}</td>
+                            <td className="px-3 py-2">{attempt.submitted_at ? `${Number(attempt.score ?? 1).toFixed(2)} / 10` : "En curso"}</td>
                             <td className="px-3 py-2">{duration === null ? "En curso" : `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`}</td>
                             <td className="px-3 py-2">{tabLeaves}</td>
                             <td className="px-3 py-2">{fullscreenExits}</td>
@@ -521,7 +521,7 @@ function TeacherPage() {
               <Card>
                 <CardHeader>
                   <CardTitle>Detalle: {selectedAttempt.student_name ?? "Estudiante"} · {selectedAttempt.course_name ?? selectedAttempt.courses?.name ?? "Curso"}</CardTitle>
-                  <CardDescription>Inicio: {dateTime(selectedAttempt.started_at)} · Entrega: {dateTime(selectedAttempt.submitted_at)} · Nota: {selectedAttempt.score === null ? "En curso" : `${Number(selectedAttempt.score).toFixed(2)} / 5`}</CardDescription>
+                  <CardDescription>Inicio: {dateTime(selectedAttempt.started_at)} · Entrega: {dateTime(selectedAttempt.submitted_at)} · Nota: {selectedAttempt.score === null ? "En curso" : `${Number(selectedAttempt.score).toFixed(2)} / 10`}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   {events.filter((event) => event.attempt_id === selectedAttempt.id).length > 0 && (

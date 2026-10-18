@@ -69,7 +69,7 @@ function ResultPage() {
           <p className="text-sm font-semibold uppercase tracking-wide text-secondary-foreground">Tu nota final</p>
           <p className="font-display text-6xl font-extrabold text-primary">{Number(result.score).toFixed(1)}</p>
           <p className="text-secondary-foreground">
-            {correct} de {result.review.length} respuestas correctas · escala de 0 a 5
+            {correct} de {result.review.length} respuestas correctas · escala de 1 a 10
           </p>
           <div className="mt-3 grid w-full max-w-md grid-cols-1 gap-2 text-sm text-secondary-foreground sm:grid-cols-3">
             <p><strong>Estudiante:</strong> {result.fullName}</p>
