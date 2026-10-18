@@ -121,7 +121,7 @@ function downloadCsv(filename: string, rows: unknown[][]) {
 }
 
 function normalized(text: string) {
-  return text.toLocaleLowerCase("es-CO").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  return text.toLocaleLowerCase("es-CO").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[.,;:!?¿¡()[\]{}]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function openAnswerIsCorrect(answer: string, rubric: string) {
@@ -134,7 +134,13 @@ function isCorrect(question: Question, answer: string | undefined) {
   if (!answer || !question.correct_answer) return false;
   const correct = normalized(question.correct_answer);
   if (question.type === "multiple" || question.type === "image" || question.type === "true_false") return normalized(answer) === correct;
-  if (question.type === "complete") return question.correct_answer.split("|").some((part) => normalized(part) === normalized(answer));
+  if (question.type === "complete") {
+    const response = ` ${normalized(answer)} `;
+    return question.correct_answer.split("|").some((part) => {
+      const expected = normalized(part);
+      return expected === normalized(answer) || response.includes(` ${expected} `);
+    });
+  }
   return openAnswerIsCorrect(answer, question.correct_answer);
 }
 

@@ -46,6 +46,8 @@ function normalize(s: string): string {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
+    .replace(/[.,;:!?¿¡()[\]{}]/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
@@ -67,7 +69,11 @@ function gradeQuestion(q: SnapshotQuestion, answer: string | undefined): boolean
   }
   if (q.type === "complete") {
     const accepted = q.correct_answer.split("|").map(normalize);
-    return accepted.includes(normalize(answer));
+    const response = normalize(answer);
+    // A student may enter the expected block name along with the surrounding
+    // phrase (for example, “decir hola por 2 segundos”). Match complete words
+    // or phrases so these answers are accepted without matching substrings.
+    return accepted.some((value) => value === response || ` ${response} `.includes(` ${value} `));
   }
   return gradeOpen(answer, q.correct_answer);
 }
@@ -328,12 +334,12 @@ export const saveAnswers = createServerFn({ method: "POST" })
   .inputValidator((input: { studentId: string; studentToken: string; attemptId: string; answers: AnswerMap }) => input)
   .handler(async ({ data }) => {
     const { supabaseAdmin, student } = await verifyStudent(data.studentId, data.studentToken);
-    const { data: attempt } = await supabaseAdmin
+    const { data: attempt, error: readError } = await supabaseAdmin
       .from("attempts")
       .select("id, session_id, submitted_at, deadline_at, answers, question_snapshot")
       .eq("id", data.attemptId)
       .single();
-    if (!attempt || attempt.session_id !== student.sessionId) throw new Error("Intento inválido");
+    if (readError || !attempt || attempt.session_id !== student.sessionId) throw new Error("No se pudo consultar el intento. Vuelve a cargar el examen.");
     if (attempt.submitted_at) return { saved: false };
     const snapshot = attempt.question_snapshot as unknown as SnapshotQuestion[];
     if (new Date(attempt.deadline_at) <= new Date()) {
@@ -341,7 +347,8 @@ export const saveAnswers = createServerFn({ method: "POST" })
       return { saved: false, submitted: true };
     }
     const answers = keepAttemptAnswers(snapshot, data.answers);
-    await supabaseAdmin.from("attempts").update({ answers }).eq("id", attempt.id);
+    const { error: saveError } = await supabaseAdmin.from("attempts").update({ answers }).eq("id", attempt.id);
+    if (saveError) throw new Error("No se pudieron guardar tus respuestas. Revisa tu conexión e inténtalo de nuevo.");
     return { saved: true };
   });
 
@@ -359,11 +366,11 @@ export const logAttemptEvent = createServerFn({ method: "POST" })
     if (!attempt || attempt.session_id !== student.sessionId || attempt.submitted_at) {
       return { logged: false };
     }
-    await supabaseAdmin.from("attempt_events").insert({
+    const { error } = await supabaseAdmin.from("attempt_events").insert({
       attempt_id: data.attemptId,
       event_type: data.eventType,
     });
-    return { logged: true };
+    return { logged: !error };
   });
 
 async function finalizeAttempt(
@@ -377,7 +384,7 @@ async function finalizeAttempt(
   // Map the percentage of correct answers to the school's 1–10 scale.
   // Unanswered answers still count as incorrect; a fully incorrect exam is 1.00.
   const score = Math.round((1 + (correct / snapshot.length) * 9) * 100) / 100;
-  await supabaseAdmin
+  const { error } = await supabaseAdmin
     .from("attempts")
     .update({
       submitted_at: new Date().toISOString(),
@@ -385,6 +392,7 @@ async function finalizeAttempt(
       score,
     })
     .eq("id", attempt.id);
+  if (error) throw new Error("No se pudo guardar la calificación. No cierres esta página e inténtalo de nuevo.");
   return score;
 }
 
@@ -404,7 +412,8 @@ export const submitExam = createServerFn({ method: "POST" })
     const answers = auto
       ? ((attempt.answers as AnswerMap) ?? {})
       : keepAttemptAnswers(snapshot, data.answers);
-    await supabaseAdmin.from("attempts").update({ answers }).eq("id", attempt.id);
+    const { error: saveError } = await supabaseAdmin.from("attempts").update({ answers }).eq("id", attempt.id);
+    if (saveError) throw new Error("No se pudieron guardar tus respuestas y la calificación no se ha enviado. Inténtalo de nuevo.");
     const score = await finalizeAttempt(
       supabaseAdmin,
       { ...attempt, answers },
