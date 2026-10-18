@@ -51,3 +51,20 @@ JOIN replacements AS r
   ON r.grade = o.grade
  AND r.item_no = ((o.item_no - 1) % 5) + 1
 WHERE q.id = o.id;
+
+-- The regular exam has five questions per section. 0011 may have already
+-- added five approved true/false candidates, so keep only five approved
+-- regular questions per grade after converting the former open questions.
+WITH ranked_true_false AS (
+  SELECT id,
+         row_number() OVER (PARTITION BY grade ORDER BY created_at, id) AS item_no
+  FROM public.questions
+  WHERE type = 'true_false'
+    AND status = 'approved'
+    AND accessible_mode = false
+)
+UPDATE public.questions AS q
+SET status = 'draft'
+FROM ranked_true_false AS ranked
+WHERE q.id = ranked.id
+  AND ranked.item_no > 5;
