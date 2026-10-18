@@ -55,10 +55,15 @@ export const createTeacherAccount = createServerFn({ method: "POST" })
       throw new Error(createError?.message ?? "No se pudo crear la cuenta docente.");
     }
 
-    const { error: assignError } = await supabaseAdmin.from("user_roles").insert({
-      user_id: created.user.id,
-      role: "teacher",
-    });
+    // Be safe if an older database still has the legacy auth.users trigger that
+    // assigns this role during createUser(). In that case, the role already
+    // exists and a plain insert would fail on the (user_id, role) constraint.
+    const { error: assignError } = await supabaseAdmin
+      .from("user_roles")
+      .upsert(
+        { user_id: created.user.id, role: "teacher" },
+        { onConflict: "user_id,role", ignoreDuplicates: true },
+      );
     if (assignError) {
       await supabaseAdmin.auth.admin.deleteUser(created.user.id);
       throw new Error("No se pudo asignar el rol docente. No se creó la cuenta.");
