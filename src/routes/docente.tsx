@@ -27,7 +27,7 @@ type Student = {
   created_at: string;
   courses: { name: string; grade: number } | null;
 };
-type QuestionType = "multiple" | "complete" | "open" | "image";
+type QuestionType = "multiple" | "complete" | "open" | "image" | "true_false";
 type Question = {
   id: string;
   grade: number;
@@ -39,6 +39,7 @@ type Question = {
   image_url: string | null;
   status: "draft" | "approved";
   needs_review: boolean;
+  accessible_mode: boolean;
 };
 type ExamWindow = { id: string; grade: number; enabled: boolean; duration_minutes: number };
 type Attempt = {
@@ -69,6 +70,7 @@ type QuestionDraft = {
   correctAnswer: string;
   explanation: string;
   imageUrl: string;
+  accessibleMode: boolean;
 };
 
 const GRADES = [6, 7, 8, 9, 10, 11];
@@ -77,6 +79,7 @@ const QUESTION_TYPES: { value: QuestionType; label: string }[] = [
   { value: "complete", label: "Completar" },
   { value: "open", label: "Respuesta con palabras propias" },
   { value: "image", label: "Análisis de imagen o diagrama" },
+  { value: "true_false", label: "Verdadero o falso" },
 ];
 const TABS = [
   ["resultados", "Resultados"],
@@ -93,6 +96,7 @@ const blankQuestion = (grade = 6): QuestionDraft => ({
   correctAnswer: "",
   explanation: "",
   imageUrl: "",
+  accessibleMode: false,
 });
 
 function makeAccessCode() {
@@ -129,7 +133,7 @@ function openAnswerIsCorrect(answer: string, rubric: string) {
 function isCorrect(question: Question, answer: string | undefined) {
   if (!answer || !question.correct_answer) return false;
   const correct = normalized(question.correct_answer);
-  if (question.type === "multiple" || question.type === "image") return normalized(answer) === correct;
+  if (question.type === "multiple" || question.type === "image" || question.type === "true_false") return normalized(answer) === correct;
   if (question.type === "complete") return question.correct_answer.split("|").some((part) => normalized(part) === normalized(answer));
   return openAnswerIsCorrect(answer, question.correct_answer);
 }
@@ -168,6 +172,7 @@ function TeacherPage() {
   const [questionGrade, setQuestionGrade] = useState(6);
   const [questionDraft, setQuestionDraft] = useState<QuestionDraft | null>(null);
   const [selectedAttemptId, setSelectedAttemptId] = useState("");
+  const [selectedAttemptIds, setSelectedAttemptIds] = useState<string[]>([]);
 
   async function loadData() {
     const results = await Promise.all([
@@ -336,24 +341,30 @@ function TeacherPage() {
     event.preventDefault();
     if (!questionDraft) return;
     const options = questionDraft.optionsText.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
-    if ((questionDraft.type === "multiple" || questionDraft.type === "image") && options.length < 2) {
+    const isChoiceQuestion = ["multiple", "image", "true_false"].includes(questionDraft.type);
+    if (isChoiceQuestion && options.length < 2) {
       setMessage("Las preguntas de selección necesitan al menos dos opciones, una por línea.");
       return;
     }
-    if ((questionDraft.type === "multiple" || questionDraft.type === "image") && !options.some((item) => normalized(item) === normalized(questionDraft.correctAnswer))) {
+    if (isChoiceQuestion && !options.some((item) => normalized(item) === normalized(questionDraft.correctAnswer))) {
       setMessage("La respuesta correcta debe coincidir con una de las opciones escritas.");
+      return;
+    }
+    if (questionDraft.accessibleMode && (questionDraft.grade === 9 || !["multiple", "image"].includes(questionDraft.type))) {
+      setMessage("El formato visual solo admite selección múltiple o diagramas con opciones y no se configura para noveno.");
       return;
     }
     const payload = {
       grade: questionDraft.grade,
       type: questionDraft.type,
       prompt: questionDraft.prompt.trim(),
-      options: questionDraft.type === "multiple" || questionDraft.type === "image" ? options : null,
+      options: isChoiceQuestion ? options : null,
       correct_answer: questionDraft.correctAnswer.trim(),
       explanation: questionDraft.explanation.trim() || null,
       image_url: questionDraft.imageUrl.trim() || null,
       status: "draft" as const,
       needs_review: false,
+      accessible_mode: questionDraft.accessibleMode,
     };
     const result = questionDraft.id
       ? await supabase.from("questions").update(payload).eq("id", questionDraft.id)
@@ -384,6 +395,35 @@ function TeacherPage() {
       setMessage(`Examen de ${window.grade}º ${!window.enabled ? "habilitado" : "cerrado"}. Duración máxima: 30 minutos.`);
       await refresh();
     }
+  }
+
+  async function deleteSelectedAttempts() {
+    const ids = [...selectedAttemptIds];
+    if (!ids.length) return;
+    if (!window.confirm(`Vas a borrar ${ids.length} intento(s), incluidas sus respuestas y registros de pestañas. Esta acción es permanente. ¿Continuar?`)) return;
+    const { error } = await supabase.from("attempts").delete().in("id", ids);
+    if (error) {
+      setMessage(`No se pudieron borrar los intentos: ${error.message}`);
+      return;
+    }
+    setSelectedAttemptIds([]);
+    if (ids.includes(selectedAttemptId)) setSelectedAttemptId("");
+    setMessage(`Se borraron ${ids.length} intento(s).`);
+    await refresh();
+  }
+
+  function toggleAttemptSelection(id: string) {
+    setSelectedAttemptIds((current) => current.includes(id)
+      ? current.filter((item) => item !== id)
+      : [...current, id]);
+  }
+
+  function toggleVisibleAttemptSelection() {
+    const visibleIds = filteredAttempts.map((attempt) => attempt.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedAttemptIds.includes(id));
+    setSelectedAttemptIds((current) => allSelected
+      ? current.filter((id) => !visibleIds.includes(id))
+      : [...new Set([...current, ...visibleIds])]);
   }
 
   const filteredStudents = useMemo(() => students.filter((student) => {
@@ -474,7 +514,11 @@ function TeacherPage() {
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div><CardTitle>Resultados e intentos</CardTitle><CardDescription>Las salidas registradas son señales para revisión; no demuestran por sí solas que se haya consultado otra página.</CardDescription></div>
-                  <Button onClick={exportResults}>Descargar resultados CSV</Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" onClick={toggleVisibleAttemptSelection}>Seleccionar visibles</Button>
+                    <Button variant="destructive" disabled={!selectedAttemptIds.length} onClick={() => void deleteSelectedAttempts()}>Borrar seleccionados ({selectedAttemptIds.length})</Button>
+                    <Button onClick={exportResults}>Descargar resultados CSV</Button>
+                  </div>
                 </div>
               </CardHeader>
               <CardContent>
@@ -490,8 +534,8 @@ function TeacherPage() {
                   </label>
                 </div>
                 <div className="overflow-x-auto rounded-lg border">
-                  <table className="w-full min-w-[980px] text-left text-sm">
-                    <thead className="bg-muted"><tr>{["Estudiante", "Curso", "Código", "Nota", "Duración", "Pestaña fuera", "Pantalla completa", "Estado", "Detalle"].map((heading) => <th key={heading} className="px-3 py-2">{heading}</th>)}</tr></thead>
+                  <table className="w-full min-w-[1020px] text-left text-sm">
+                    <thead className="bg-muted"><tr><th className="px-3 py-2"><input type="checkbox" aria-label="Seleccionar todos los intentos visibles" checked={filteredAttempts.length > 0 && filteredAttempts.every((attempt) => selectedAttemptIds.includes(attempt.id))} onChange={toggleVisibleAttemptSelection} /></th>{["Estudiante", "Curso", "Código", "Nota", "Duración", "Pestaña fuera", "Pantalla completa", "Estado", "Detalle"].map((heading) => <th key={heading} className="px-3 py-2">{heading}</th>)}</tr></thead>
                     <tbody>
                       {filteredAttempts.map((attempt) => {
                         const duration = durationSeconds(attempt.started_at, attempt.submitted_at);
@@ -499,6 +543,7 @@ function TeacherPage() {
                         const fullscreenExits = events.filter((event) => event.attempt_id === attempt.id && event.event_type === "fullscreen_exit").length;
                         return (
                           <tr key={attempt.id} className="border-t">
+                            <td className="px-3 py-2"><input type="checkbox" aria-label={`Seleccionar intento de ${attempt.student_name ?? "Estudiante"}, ${attempt.course_name ?? "curso"}`} checked={selectedAttemptIds.includes(attempt.id)} onChange={() => toggleAttemptSelection(attempt.id)} /></td>
                             <td className="px-3 py-2 font-medium">{attempt.student_name ?? "Estudiante"}</td>
                             <td className="px-3 py-2">{attempt.course_name ?? attempt.courses?.name ?? "—"} · {attempt.grade}º</td>
                             <td className="px-3 py-2">{attempt.exam_code ?? "—"}</td>
@@ -511,7 +556,7 @@ function TeacherPage() {
                           </tr>
                         );
                       })}
-                      {!filteredAttempts.length && <tr><td colSpan={8} className="px-3 py-8 text-center text-muted-foreground">Todavía no hay intentos para este filtro.</td></tr>}
+                      {!filteredAttempts.length && <tr><td colSpan={10} className="px-3 py-8 text-center text-muted-foreground">Todavía no hay intentos para este filtro.</td></tr>}
                     </tbody>
                   </table>
                 </div>
@@ -599,11 +644,11 @@ function TeacherPage() {
         {tab === "preguntas" && (
           <section className="space-y-4">
             <Card>
-              <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Banco de preguntas</CardTitle><CardDescription>El examen requiere al menos cinco preguntas aprobadas de cada tipo por grado.</CardDescription></div><div className="flex gap-2"><select className="h-10 rounded-md border bg-background px-3" value={questionGrade} onChange={(event) => setQuestionGrade(Number(event.target.value))}>{GRADES.map((grade) => <option key={grade} value={grade}>{grade}º</option>)}</select><Button onClick={() => setQuestionDraft(blankQuestion(questionGrade))}>Nueva pregunta</Button></div></div></CardHeader>
+              <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Banco de preguntas</CardTitle><CardDescription>El examen regular requiere 5 de selección, 5 de completar, 5 de verdadero o falso y 5 de diagramas. Los exámenes cortos usan opciones y diagramas.</CardDescription></div><div className="flex gap-2"><select className="h-10 rounded-md border bg-background px-3" value={questionGrade} onChange={(event) => setQuestionGrade(Number(event.target.value))}>{GRADES.map((grade) => <option key={grade} value={grade}>{grade}º</option>)}</select><Button onClick={() => setQuestionDraft(blankQuestion(questionGrade))}>Nueva pregunta</Button></div></div></CardHeader>
               <CardContent>
                 <div className="mb-4 grid gap-2 sm:grid-cols-4">{QUESTION_TYPES.map((type) => <div key={type.value} className="rounded-lg bg-muted px-3 py-2 text-sm"><strong>{questionsByGrade.filter((question) => question.type === type.value && question.status === "approved").length}</strong> aprobadas · {type.label}</div>)}</div>
                 <div className="space-y-3">{questionsByGrade.map((question) => <article key={question.id} className="rounded-xl border p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3"><div className="max-w-4xl"><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-primary">{QUESTION_TYPES.find((item) => item.value === question.type)?.label}</p><p className="whitespace-pre-line font-medium">{question.prompt}</p>{question.image_url && <img src={question.image_url} alt="Vista previa de la pregunta" className="mt-2 max-h-48 rounded border object-contain" />}<p className="mt-2 text-sm text-muted-foreground">Respuesta: {question.correct_answer?.split("|")[0] ?? "—"}</p></div><div className="flex flex-wrap gap-2"><span className="rounded-full bg-muted px-3 py-1 text-xs">{question.status === "approved" ? "Aprobada" : "Borrador"}</span><Button size="sm" variant="outline" onClick={() => setQuestionDraft({ id: question.id, grade: question.grade, type: question.type, prompt: question.prompt, optionsText: (question.options ?? []).join("\n"), correctAnswer: question.correct_answer ?? "", explanation: question.explanation ?? "", imageUrl: question.image_url ?? "" })}>Editar</Button><Button size="sm" onClick={() => toggleQuestionStatus(question)}>{question.status === "approved" ? "Pasar a borrador" : "Aprobar"}</Button></div></div>
+                  <div className="flex flex-wrap items-start justify-between gap-3"><div className="max-w-4xl"><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-primary">{QUESTION_TYPES.find((item) => item.value === question.type)?.label}{question.accessible_mode && " · Formato visual"}</p><p className="whitespace-pre-line font-medium">{question.prompt}</p>{question.image_url && <img src={question.image_url} alt="Vista previa de la pregunta" className="mt-2 max-h-48 rounded border object-contain" />}<p className="mt-2 text-sm text-muted-foreground">Respuesta: {question.correct_answer?.split("|")[0] ?? "—"}</p></div><div className="flex flex-wrap gap-2"><span className="rounded-full bg-muted px-3 py-1 text-xs">{question.status === "approved" ? "Aprobada" : "Borrador"}</span><Button size="sm" variant="outline" onClick={() => setQuestionDraft({ id: question.id, grade: question.grade, type: question.type, prompt: question.prompt, optionsText: (question.options ?? []).join("\n"), correctAnswer: question.correct_answer ?? "", explanation: question.explanation ?? "", imageUrl: question.image_url ?? "", accessibleMode: question.accessible_mode })}>Editar</Button><Button size="sm" onClick={() => toggleQuestionStatus(question)}>{question.status === "approved" ? "Pasar a borrador" : "Aprobar"}</Button></div></div>
                 </article>)}{!questionsByGrade.length && <p className="py-8 text-center text-muted-foreground">No hay preguntas para este grado.</p>}</div>
               </CardContent>
             </Card>
@@ -614,10 +659,11 @@ function TeacherPage() {
                   <label className="grid gap-1 text-sm font-medium">Grado<select className="h-11 rounded-md border bg-background px-3" value={questionDraft.grade} onChange={(event) => setQuestionDraft({ ...questionDraft, grade: Number(event.target.value) })}>{GRADES.map((grade) => <option key={grade} value={grade}>{grade}º</option>)}</select></label>
                   <label className="grid gap-1 text-sm font-medium">Tipo<select className="h-11 rounded-md border bg-background px-3" value={questionDraft.type} onChange={(event) => setQuestionDraft({ ...questionDraft, type: event.target.value as QuestionType })}>{QUESTION_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
                   <label className="grid gap-1 text-sm font-medium md:col-span-2">Enunciado<Textarea value={questionDraft.prompt} onChange={(event) => setQuestionDraft({ ...questionDraft, prompt: event.target.value })} required rows={3} /></label>
-                  {(questionDraft.type === "multiple" || questionDraft.type === "image") && <label className="grid gap-1 text-sm font-medium">Opciones, una por línea<Textarea value={questionDraft.optionsText} onChange={(event) => setQuestionDraft({ ...questionDraft, optionsText: event.target.value })} required rows={5} /></label>}
+                  {(["multiple", "image", "true_false"].includes(questionDraft.type)) && <label className="grid gap-1 text-sm font-medium">Opciones, una por línea<Textarea value={questionDraft.optionsText} onChange={(event) => setQuestionDraft({ ...questionDraft, optionsText: event.target.value })} required rows={5} />{questionDraft.type === "true_false" && <span className="font-normal text-muted-foreground">Escribe Verdadero y Falso, una opción por línea.</span>}</label>}
                   {questionDraft.type === "image" && <label className="grid gap-1 text-sm font-medium">URL de imagen o diagrama<Input value={questionDraft.imageUrl} onChange={(event) => setQuestionDraft({ ...questionDraft, imageUrl: event.target.value })} placeholder="https://…" /></label>}
                   <label className="grid gap-1 text-sm font-medium">Respuesta correcta o rúbrica<Textarea value={questionDraft.correctAnswer} onChange={(event) => setQuestionDraft({ ...questionDraft, correctAnswer: event.target.value })} required rows={questionDraft.type === "open" ? 3 : 2} />{questionDraft.type === "complete" && <span className="font-normal text-muted-foreground">Puedes separar variantes válidas con |</span>}</label>
                   <label className="grid gap-1 text-sm font-medium">Explicación<Textarea value={questionDraft.explanation} onChange={(event) => setQuestionDraft({ ...questionDraft, explanation: event.target.value })} rows={3} /></label>
+                  <label className="flex items-center gap-3 rounded-lg border p-3 text-sm font-medium md:col-span-2"><input type="checkbox" checked={questionDraft.accessibleMode} onChange={(event) => setQuestionDraft({ ...questionDraft, accessibleMode: event.target.checked })} />Incluir en el formato visual de los exámenes cortos (solo selección múltiple o diagramas con opciones; grados 6, 7, 8, 10 y 11).</label>
                   <div className="flex gap-2 md:col-span-2"><Button type="submit">Guardar borrador</Button><Button type="button" variant="outline" onClick={() => setQuestionDraft(null)}>Cancelar</Button></div>
                 </form></CardContent>
               </Card>
@@ -630,9 +676,11 @@ function TeacherPage() {
             <Card><CardHeader><CardTitle>Habilitar exámenes por grado</CardTitle><CardDescription>Cada estudiante dispone de un intento. El temporizador se valida desde el servidor y nunca supera los 30 minutos.</CardDescription></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {GRADES.map((grade) => {
                 const window = windows.find((item) => item.grade === grade);
-                const approvedByType = QUESTION_TYPES.map((type) => questions.filter((question) => question.grade === grade && question.type === type.value && question.status === "approved").length);
-                const ready = approvedByType.every((count) => count >= 5);
-                return <article key={grade} className="rounded-xl border bg-card p-4"><div className="flex items-center justify-between"><h2 className="text-xl font-bold">Grado {grade}º</h2><span className={`rounded-full px-3 py-1 text-xs font-semibold ${window?.enabled ? "bg-success text-success-foreground" : "bg-muted"}`}>{window?.enabled ? "Abierto" : "Cerrado"}</span></div><p className="mt-1 text-sm text-muted-foreground">Unidad {grade === 11 ? "4: Bases de datos relacionales" : grade === 9 || grade === 10 ? "4: Aplicaciones móviles" : grade === 8 ? "4: Algoritmos y programación visual" : "4: Videojuegos con Scratch"}</p><p className="mt-3 text-sm">Banco aprobado: {approvedByType.join(" / ")} preguntas (5 por tipo)</p><p className="text-sm">Duración: 30 minutos</p><Button className="mt-4 w-full" variant={window?.enabled ? "outline" : "default"} disabled={!window || (!window.enabled && !ready)} onClick={() => window && setExamEnabled(window)}>{window?.enabled ? "Cerrar examen" : ready ? "Habilitar examen" : "Faltan preguntas aprobadas"}</Button></article>;
+                const count = (type: QuestionType, accessible = false) => questions.filter((question) => question.grade === grade && question.type === type && question.status === "approved" && question.accessible_mode === accessible).length;
+                const regularCounts = [count("multiple"), count("complete"), count("true_false"), count("image")];
+                const accessibleCounts = [count("multiple", true), count("image", true)];
+                const ready = regularCounts.every((value) => value >= 5) && (grade === 9 || accessibleCounts.every((value) => value >= 5));
+                return <article key={grade} className="rounded-xl border bg-card p-4"><div className="flex items-center justify-between"><h2 className="text-xl font-bold">Grado {grade}º</h2><span className={`rounded-full px-3 py-1 text-xs font-semibold ${window?.enabled ? "bg-success text-success-foreground" : "bg-muted"}`}>{window?.enabled ? "Abierto" : "Cerrado"}</span></div><p className="mt-1 text-sm text-muted-foreground">Unidad {grade === 11 ? "4: Bases de datos relacionales" : grade === 9 || grade === 10 ? "4: Aplicaciones móviles" : grade === 8 ? "4: Algoritmos y programación visual" : "4: Videojuegos con Scratch"}</p><p className="mt-3 text-sm">Examen regular aprobado (selección / completar / V-F / diagramas): {regularCounts.join(" / ")} (5 por tipo)</p>{grade !== 9 && <p className="text-sm">Formato visual corto aprobado (selección / diagramas): {accessibleCounts.join(" / ")} (5 por tipo)</p>}<p className="text-sm">Duración: 30 minutos</p><Button className="mt-4 w-full" variant={window?.enabled ? "outline" : "default"} disabled={!window || (!window.enabled && !ready)} onClick={() => window && setExamEnabled(window)}>{window?.enabled ? "Cerrar examen" : ready ? "Habilitar examen" : "Faltan preguntas aprobadas"}</Button></article>;
               })}
             </CardContent></Card>
           </section>

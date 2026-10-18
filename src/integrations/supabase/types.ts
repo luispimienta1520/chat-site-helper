@@ -162,6 +162,7 @@ export type Database = {
       }
       questions: {
         Row: {
+          accessible_mode: boolean
           correct_answer: string | null
           created_at: string
           explanation: string | null
@@ -175,6 +176,7 @@ export type Database = {
           type: Database["public"]["Enums"]["question_type"]
         }
         Insert: {
+          accessible_mode?: boolean
           correct_answer?: string | null
           created_at?: string
           explanation?: string | null
@@ -188,6 +190,7 @@ export type Database = {
           type: Database["public"]["Enums"]["question_type"]
         }
         Update: {
+          accessible_mode?: boolean
           correct_answer?: string | null
           created_at?: string
           explanation?: string | null
@@ -281,7 +284,7 @@ export type Database = {
     Enums: {
       app_role: "teacher"
       question_status: "draft" | "approved"
-      question_type: "multiple" | "complete" | "open" | "image"
+      question_type: "multiple" | "complete" | "open" | "image" | "true_false"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -411,7 +414,7 @@ export const Constants = {
     Enums: {
       app_role: ["teacher"],
       question_status: ["draft", "approved"],
-      question_type: ["multiple", "complete", "open", "image"],
+      question_type: ["multiple", "complete", "open", "image", "true_false"],
     },
   },
 } as const

@@ -4,18 +4,19 @@ type AnswerMap = Record<string, string>;
 
 interface SnapshotQuestion {
   id: string;
-  type: "multiple" | "complete" | "open" | "image";
+  type: "multiple" | "complete" | "open" | "image" | "true_false";
   prompt: string;
   options: string[] | null;
   correct_answer: string | null;
   explanation: string | null;
   image_url: string | null;
+  accessible_mode?: boolean;
 }
 
 type StudentQuestion = Omit<SnapshotQuestion, "correct_answer" | "explanation">;
 
 function toStudentQuestion(question: SnapshotQuestion): StudentQuestion {
-  const { correct_answer: _correctAnswer, explanation: _explanation, ...visible } = question;
+  const { correct_answer: _correctAnswer, explanation: _explanation, accessible_mode: _accessibleMode, ...visible } = question;
   return visible;
 }
 
@@ -61,7 +62,7 @@ function gradeOpen(answer: string, rubric: string): boolean {
 
 function gradeQuestion(q: SnapshotQuestion, answer: string | undefined): boolean {
   if (!answer || !q.correct_answer) return false;
-  if (q.type === "multiple" || q.type === "image") {
+  if (q.type === "multiple" || q.type === "image" || q.type === "true_false") {
     return normalize(answer) === normalize(q.correct_answer);
   }
   if (q.type === "complete") {
@@ -174,6 +175,9 @@ export const studentLogin = createServerFn({ method: "POST" })
     if (coursesError) throw new Error("No se pudieron validar los cursos.");
     const course = (courses ?? []).find((item) => normalize(item.name).replace(/\s+/g, "") === normalize(typedCourse).replace(/\s+/g, ""));
     if (!course) throw new Error("No encontramos ese curso. Revisa el formato, por ejemplo 6A o 10B.");
+    if (shortExamCodes.includes(requestedCode) && course.grade === 9) {
+      throw new Error("El examen corto con código no está configurado para noveno. Deja el código vacío.");
+    }
     const { data: window } = await supabaseAdmin
       .from("exam_windows")
       .select("enabled, duration_minutes")
@@ -201,7 +205,7 @@ export const studentLogin = createServerFn({ method: "POST" })
       courseName: course.name,
       grade: course.grade,
       examCode: last?.exam_code ?? (requestedCode || null),
-      accessibleMode: last?.accessible_mode ?? shortExamCodes.includes(requestedCode),
+      accessibleMode: last?.accessible_mode ?? (shortExamCodes.includes(requestedCode) && course.grade !== 9),
     };
     const studentToken = await issueStudentToken(claims);
     return {
@@ -266,30 +270,20 @@ export const startExam = createServerFn({ method: "POST" })
 
     const { data: questions } = await supabaseAdmin
       .from("questions")
-      .select("id, type, prompt, options, correct_answer, explanation, image_url")
+      .select("id, type, prompt, options, correct_answer, explanation, image_url, accessible_mode")
       .eq("grade", course.grade)
       .eq("status", "approved");
     if (!questions) throw new Error("No se pudo cargar el banco de preguntas.");
-    const requiredTypes = ["multiple", "complete", "open", "image"] as const;
-    const byType = (t: (typeof requiredTypes)[number]) =>
-      shuffle(questions.filter((q) => q.type === t));
-    const pools = Object.fromEntries(requiredTypes.map((type) => [type, byType(type)])) as Record<
-      (typeof requiredTypes)[number],
-      typeof questions
-    >;
     const accessibleMode = student.accessibleMode === true;
-    const counts: Record<(typeof requiredTypes)[number], number> = accessibleMode
-      ? { multiple: 3, complete: 2, open: 2, image: 3 }
-      : { multiple: 5, complete: 5, open: 5, image: 5 };
-    if (requiredTypes.some((type) => pools[type].length < counts[type])) {
-      throw new Error("El examen aún no está listo. Avísale a tu profesor.");
-    }
-    const selected = shuffle([
-      ...pools.multiple.slice(0, counts.multiple),
-      ...pools.complete.slice(0, counts.complete),
-      ...pools.open.slice(0, counts.open),
-      ...pools.image.slice(0, counts.image),
-    ]).map((q) => ({
+    const requirements: [SnapshotQuestion["type"], number][] = accessibleMode
+      ? [["multiple", 5], ["image", 5]]
+      : [["multiple", 5], ["complete", 5], ["true_false", 5], ["image", 5]];
+    const selectedPool = requirements.flatMap(([type, count]) => {
+      const pool = shuffle(questions.filter((q) => q.type === type && (q.accessible_mode === true) === accessibleMode));
+      if (pool.length < count) throw new Error("El examen aún no está listo. Avísale a tu profesor.");
+      return pool.slice(0, count);
+    });
+    const selected = shuffle(selectedPool).map((q) => ({
       ...q,
       options: q.options ? shuffle(q.options as string[]) : null,
     }));

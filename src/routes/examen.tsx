@@ -26,7 +26,7 @@ export const Route = createFileRoute("/examen")({
 
 interface Q {
   id: string;
-  type: "multiple" | "complete" | "open" | "image";
+  type: "multiple" | "complete" | "open" | "image" | "true_false";
   prompt: string;
   options: string[] | null;
   image_url?: string | null;
@@ -37,6 +37,7 @@ const TYPE_LABEL: Record<Q["type"], string> = {
   complete: "Completar",
   open: "Responde con tus palabras",
   image: "Analiza el diagrama",
+  true_false: "Verdadero o falso",
 };
 
 function splitPrompt(prompt: string): { text: string; diagram: string | null } {
@@ -61,6 +62,7 @@ function unitTitle(grade?: number) {
 function ExamPage() {
   const navigate = useNavigate();
   const [session, setSession] = useState<StudentSession | null>(null);
+  const [accessibleMode, setAccessibleMode] = useState(false);
   const [questions, setQuestions] = useState<Q[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [attemptId, setAttemptId] = useState("");
@@ -89,7 +91,9 @@ function ExamPage() {
       return;
     }
     setSession(s);
-    setLargeText(localStorage.getItem("quiz_large_text") === "1");
+    const visualMode = s.grade !== 9 && ["100", "101", "102"].includes(String(s.examCode ?? ""));
+    setAccessibleMode(visualMode);
+    setLargeText(visualMode || localStorage.getItem("quiz_large_text") === "1");
     start({ data: s })
       .then((r) => {
         setQuestions(r.questions as Q[]);
@@ -172,6 +176,7 @@ function ExamPage() {
   }
 
   function toggleLarge() {
+    if (accessibleMode) return;
     const next = !largeText;
     setLargeText(next);
     localStorage.setItem("quiz_large_text", next ? "1" : "0");
@@ -225,8 +230,8 @@ function ExamPage() {
           >
             {String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")}
           </div>
-          <Button variant="outline" size="sm" onClick={toggleLarge} aria-pressed={largeText}>
-            {largeText ? "Lectura normal" : "Lectura clara"}
+          <Button variant="outline" size="sm" onClick={toggleLarge} aria-pressed={largeText} disabled={accessibleMode}>
+            {accessibleMode ? "Lectura clara activa" : largeText ? "Lectura normal" : "Lectura clara"}
           </Button>
           <Button
             variant="outline"
@@ -251,9 +256,12 @@ function ExamPage() {
             </Card>
           </div>
         )}
-        <p className="mb-6 rounded-lg bg-muted px-4 py-3 text-sm">
-          {unitTitle(session?.grade)}. Tienes 30 minutos. Tus respuestas se guardan solas. Usa el botón de lectura en voz alta si lo necesitas.
+        <p className={`mb-6 rounded-lg bg-muted px-4 py-3 ${accessibleMode ? "text-lg font-medium leading-relaxed" : "text-sm"}`}>
+          {accessibleMode ? "Mira el dibujo y marca una respuesta. Puedes usar el botón 🔊 para escuchar la pregunta." : `${unitTitle(session?.grade)}.`}
+          {!accessibleMode && " "}
+          {!accessibleMode && <>Tienes 30 minutos. Tus respuestas se guardan solas. Usa el botón de lectura en voz alta si lo necesitas.
           Al terminar el tiempo, el examen se entrega automáticamente. Se registran las salidas de la pestaña y de pantalla completa, pero no qué página se abrió; son señales, no prueba de copia.
+          </>}
         </p>
 
         {fiveMinuteWarning && remaining > 0 && (
@@ -273,8 +281,8 @@ function ExamPage() {
                   <CardContent className="flex flex-col gap-4 p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <span className="text-xs font-semibold uppercase tracking-wide text-primary">
-                          Pregunta {i + 1} · {TYPE_LABEL[q.type]}
+                        <span className={`${accessibleMode ? "text-base" : "text-xs"} font-semibold uppercase tracking-wide text-primary`}>
+                          Pregunta {i + 1} · {accessibleMode ? "Selecciona una opción" : TYPE_LABEL[q.type]}
                         </span>
                         <p className={`mt-1 whitespace-pre-line font-semibold ${largeText ? "text-2xl leading-relaxed" : ""}`}>{text}</p>
                       </div>
@@ -294,15 +302,26 @@ function ExamPage() {
                         className="mx-auto max-h-80 rounded-lg border object-contain"
                       />
                     ) : diagram ? (
-                      <div className="code-block" role="img" aria-label={`Diagrama de la pregunta ${i + 1}`}>
-                        {diagram}
-                      </div>
+                      accessibleMode ? (
+                        <div className="grid gap-2" role="img" aria-label={`Diagrama de la pregunta ${i + 1}`}>
+                          {diagram.split("\n").filter((line) => line.trim()).map((line, lineIndex) => {
+                            const blockColors = ["border-amber-400 bg-amber-100 text-amber-950", "border-sky-400 bg-sky-100 text-sky-950", "border-emerald-400 bg-emerald-100 text-emerald-950", "border-violet-400 bg-violet-100 text-violet-950"];
+                            return <div key={`${lineIndex}-${line}`} className={`rounded-xl border-2 px-4 py-3 font-semibold ${blockColors[lineIndex % blockColors.length]}`}>{line}</div>;
+                          })}
+                        </div>
+                      ) : (
+                        <div className="code-block" role="img" aria-label={`Diagrama de la pregunta ${i + 1}`}>
+                          {diagram}
+                        </div>
+                      )
                     ) : null}
 
                     {q.options ? (
-                      <div className="flex flex-col gap-2" role="radiogroup">
-                        {q.options.map((opt) => {
+                      <div className={`flex flex-col ${accessibleMode ? "gap-4" : "gap-2"}`} role="radiogroup">
+                        {q.options.map((opt, optionIndex) => {
                           const selected = answers[q.id] === opt;
+                          const symbols = ["●", "▲", "■", "◆"];
+                          const colors = ["text-blue-600", "text-emerald-600", "text-amber-600", "text-purple-600"];
                           return (
                             <button
                               key={opt}
@@ -310,8 +329,9 @@ function ExamPage() {
                               role="radio"
                               aria-checked={selected}
                               onClick={() => setAnswer(q.id, opt)}
-                              className={`min-h-12 rounded-lg border-2 px-4 py-3 text-left transition-colors ${largeText ? "min-h-16 text-xl leading-relaxed" : ""} ${selected ? "border-primary bg-primary/10 font-semibold" : "border-border bg-card hover:border-primary/50"}`}
+                              className={`min-h-12 rounded-lg border-2 px-4 py-3 text-left transition-colors ${accessibleMode ? "min-h-20 text-xl leading-relaxed" : largeText ? "min-h-16 text-xl leading-relaxed" : ""} ${selected ? "border-primary bg-primary/10 font-semibold" : "border-border bg-card hover:border-primary/50"}`}
                             >
+                              {accessibleMode && <span className={`mr-3 text-2xl ${colors[optionIndex % colors.length]}`} aria-hidden="true">{symbols[optionIndex % symbols.length]}</span>}
                               {opt}
                             </button>
                           );

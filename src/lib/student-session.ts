@@ -4,6 +4,7 @@ export interface StudentSession {
   fullName?: string;
   courseName?: string;
   grade?: number;
+  examCode?: string | null;
 }
 
 export function readStudentSession(): StudentSession | null {
