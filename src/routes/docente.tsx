@@ -43,7 +43,9 @@ type Question = {
 type ExamWindow = { id: string; grade: number; enabled: boolean; duration_minutes: number };
 type Attempt = {
   id: string;
-  student_id: string;
+  student_id: string | null;
+  student_name: string | null;
+  course_name: string | null;
   course_id: string;
   grade: number;
   started_at: string;
@@ -54,7 +56,6 @@ type Attempt = {
   score: number | null;
   answers: Record<string, string>;
   question_snapshot: Question[];
-  students: { full_name: string } | null;
   courses: { name: string } | null;
 };
 type AttemptEvent = { attempt_id: string; event_type: string; created_at: string };
@@ -171,23 +172,22 @@ function TeacherPage() {
   async function loadData() {
     const results = await Promise.all([
       supabase.from("courses").select("id,name,grade").order("grade").order("name"),
-        supabase.from("students").select("id,full_name,course_id,active,accessible_mode,created_at,courses(name,grade)").order("full_name"),
       supabase.from("questions").select("*").order("grade").order("created_at", { ascending: false }),
       supabase.from("exam_windows").select("*").order("grade"),
       supabase
         .from("attempts")
-        .select("id,student_id,course_id,grade,started_at,deadline_at,submitted_at,exam_code,auto_submitted,score,answers,question_snapshot,students(full_name),courses(name)")
+        .select("id,student_id,course_id,grade,started_at,deadline_at,submitted_at,exam_code,student_name,course_name,auto_submitted,score,answers,question_snapshot,courses(name)")
         .order("started_at", { ascending: false }),
       supabase.from("attempt_events").select("attempt_id,event_type,created_at").order("created_at"),
     ]);
     const failed = results.find((result) => result.error);
     if (failed?.error) throw failed.error;
     setCourses((results[0].data ?? []) as Course[]);
-    setStudents((results[1].data ?? []) as Student[]);
-    setQuestions((results[2].data ?? []) as Question[]);
-    setWindows((results[3].data ?? []) as ExamWindow[]);
-    setAttempts((results[4].data ?? []) as Attempt[]);
-    setEvents((results[5].data ?? []) as AttemptEvent[]);
+    setStudents([]);
+    setQuestions((results[1].data ?? []) as Question[]);
+    setWindows((results[2].data ?? []) as ExamWindow[]);
+    setAttempts((results[3].data ?? []) as Attempt[]);
+    setEvents((results[4].data ?? []) as AttemptEvent[]);
   }
 
   useEffect(() => {
@@ -393,7 +393,7 @@ function TeacherPage() {
 
   const filteredAttempts = useMemo(() => attempts.filter((attempt) => {
     const matchesCourse = courseFilter === "all" || attempt.course_id === courseFilter;
-    return matchesCourse && normalized(attempt.students?.full_name ?? "").includes(normalized(studentSearch));
+    return matchesCourse && normalized(attempt.student_name ?? "").includes(normalized(studentSearch));
   }), [attempts, courseFilter, studentSearch]);
 
   const selectedAttempt = attempts.find((attempt) => attempt.id === selectedAttemptId) ?? null;
@@ -406,8 +406,8 @@ function TeacherPage() {
       const tabLeaves = events.filter((event) => event.attempt_id === attempt.id && event.event_type === "tab_hidden").length;
       const fullscreenExits = events.filter((event) => event.attempt_id === attempt.id && event.event_type === "fullscreen_exit").length;
       rows.push([
-        attempt.students?.full_name ?? "",
-        attempt.courses?.name ?? "",
+        attempt.student_name ?? "",
+        attempt.course_name ?? attempt.courses?.name ?? "",
         attempt.grade,
         attempt.exam_code ?? "—",
         attempt.score ?? "",
@@ -461,7 +461,7 @@ function TeacherPage() {
         )}
 
         <nav className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label="Secciones del panel docente">
-          {TABS.map(([value, label]) => (
+          {TABS.filter(([value]) => value !== "estudiantes").map(([value, label]) => (
             <Button key={value} role="tab" aria-selected={tab === value} variant={tab === value ? "default" : "outline"} onClick={() => setTab(value)}>
               {label}
             </Button>
@@ -499,8 +499,8 @@ function TeacherPage() {
                         const fullscreenExits = events.filter((event) => event.attempt_id === attempt.id && event.event_type === "fullscreen_exit").length;
                         return (
                           <tr key={attempt.id} className="border-t">
-                            <td className="px-3 py-2 font-medium">{attempt.students?.full_name ?? "Estudiante"}</td>
-                            <td className="px-3 py-2">{attempt.courses?.name ?? "—"} · {attempt.grade}º</td>
+                            <td className="px-3 py-2 font-medium">{attempt.student_name ?? "Estudiante"}</td>
+                            <td className="px-3 py-2">{attempt.course_name ?? attempt.courses?.name ?? "—"} · {attempt.grade}º</td>
                             <td className="px-3 py-2">{attempt.exam_code ?? "—"}</td>
                             <td className="px-3 py-2">{attempt.submitted_at ? `${Number(attempt.score ?? 0).toFixed(2)} / 5` : "En curso"}</td>
                             <td className="px-3 py-2">{duration === null ? "En curso" : `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`}</td>
@@ -520,7 +520,7 @@ function TeacherPage() {
             {selectedAttempt && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Detalle: {selectedAttempt.students?.full_name} · {selectedAttempt.courses?.name}</CardTitle>
+                  <CardTitle>Detalle: {selectedAttempt.student_name ?? "Estudiante"} · {selectedAttempt.course_name ?? selectedAttempt.courses?.name ?? "Curso"}</CardTitle>
                   <CardDescription>Inicio: {dateTime(selectedAttempt.started_at)} · Entrega: {dateTime(selectedAttempt.submitted_at)} · Nota: {selectedAttempt.score === null ? "En curso" : `${Number(selectedAttempt.score).toFixed(2)} / 5`}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">

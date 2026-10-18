@@ -71,6 +71,8 @@ function ExamPage() {
   const [largeText, setLargeText] = useState(false);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [focusNotice, setFocusNotice] = useState(false);
+  const [fiveMinuteWarning, setFiveMinuteWarning] = useState(false);
+  const fiveMinuteWarningShown = useRef(false);
   const submittedRef = useRef(false);
   const answersRef = useRef(answers);
   answersRef.current = answers;
@@ -91,7 +93,6 @@ function ExamPage() {
     start({ data: s })
       .then((r) => {
         setQuestions(r.questions as Q[]);
-        if (r.questions.length <= 10) setLargeText(true);
         setAnswers(r.answers);
         setAttemptId(r.attemptId);
         setDeadline(new Date(r.deadlineAt).getTime());
@@ -119,6 +120,10 @@ function ExamPage() {
     const tick = () => {
       const left = Math.max(0, deadline - Date.now());
       setRemaining(left);
+      if (left <= 5 * 60_000 && !fiveMinuteWarningShown.current) {
+        fiveMinuteWarningShown.current = true;
+        setFiveMinuteWarning(true);
+      }
       if (left === 0) doSubmit();
     };
     tick();
@@ -126,12 +131,12 @@ function ExamPage() {
     return () => clearInterval(id);
   }, [deadline, doSubmit]);
 
-  // Autosave every 20s
+  // Autosave frequently so answers near the deadline are already persisted.
   useEffect(() => {
     if (!session || !attemptId) return;
     const id = setInterval(() => {
       if (!submittedRef.current) save({ data: { ...session, attemptId, answers: answersRef.current } }).catch(() => {});
-    }, 20000);
+    }, 5000);
     return () => clearInterval(id);
   }, [session, attemptId]);
 
@@ -251,10 +256,16 @@ function ExamPage() {
           Al terminar el tiempo, el examen se entrega automáticamente. Se registran las salidas de la pestaña y de pantalla completa, pero no qué página se abrió; son señales, no prueba de copia.
         </p>
 
+        {fiveMinuteWarning && remaining > 0 && (
+          <div role="alert" className="mb-5 rounded-lg border-2 border-amber-500 bg-amber-50 px-4 py-3 font-semibold text-amber-950 dark:bg-amber-950 dark:text-amber-50">
+            Atención: quedan 5 minutos o menos para terminar. Revisa tus respuestas y envía el examen antes de que el tiempo llegue a cero.
+          </div>
+        )}
+
         <ol className="flex flex-col gap-6">
-          {(largeText ? [questions[questionIndex]] : questions).map((q, visibleIndex) => {
+          {[questions[questionIndex]].map((q) => {
             if (!q) return null;
-            const i = largeText ? questionIndex : visibleIndex;
+            const i = questionIndex;
             const { text, diagram } = q.type === "image" ? splitPrompt(q.prompt) : { text: q.prompt, diagram: null };
             return (
               <li key={q.id}>
@@ -331,30 +342,27 @@ function ExamPage() {
           })}
         </ol>
 
-        {largeText && (
-          <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border bg-card p-3">
-            <Button type="button" variant="outline" disabled={questionIndex === 0} onClick={() => setQuestionIndex((index) => Math.max(0, index - 1))}>Anterior</Button>
-            <span className="text-center font-semibold">Pregunta {questionIndex + 1} de {questions.length}</span>
-            <Button type="button" variant="outline" disabled={questionIndex === questions.length - 1} onClick={() => setQuestionIndex((index) => Math.min(questions.length - 1, index + 1))}>Siguiente</Button>
-          </div>
-        )}
-
-        <div className="mt-8 flex flex-col items-center gap-3">
-          <p className="text-sm text-muted-foreground">
-            Revisa tus respuestas. Solo puedes entregar una vez.
-          </p>
-          <Button
-            size="lg"
-            className="h-14 w-full max-w-sm text-lg"
-            disabled={submitting}
-            onClick={() => {
-              if (answered < questions.length && !confirm(`Te faltan ${questions.length - answered} preguntas. ¿Entregar de todas formas?`)) return;
-              doSubmit();
-            }}
-          >
-            {submitting ? "Entregando…" : "Entregar examen"}
-          </Button>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
+          <Button type="button" variant="outline" disabled={questionIndex === 0} onClick={() => setQuestionIndex((index) => Math.max(0, index - 1))}>Anterior</Button>
+          <span className="text-center font-semibold">Pregunta {questionIndex + 1} de {questions.length}</span>
+          {questionIndex < questions.length - 1 ? (
+            <Button type="button" onClick={() => setQuestionIndex((index) => Math.min(questions.length - 1, index + 1))}>Siguiente</Button>
+          ) : (
+            <Button
+              type="button"
+              size="lg"
+              className="text-lg"
+              disabled={submitting}
+              onClick={() => {
+                if (answered < questions.length && !confirm(`Te faltan ${questions.length - answered} preguntas. Quedarán sin puntaje. ¿Finalizar y enviar de todas formas?`)) return;
+                doSubmit();
+              }}
+            >
+              {submitting ? "Enviando…" : "Finalizar y enviar"}
+            </Button>
+          )}
         </div>
+        <p className="mt-3 text-center text-sm text-muted-foreground">Puedes volver a las preguntas anteriores antes de finalizar. Las respuestas sin completar reciben 0 puntos.</p>
       </main>
     </div>
   );

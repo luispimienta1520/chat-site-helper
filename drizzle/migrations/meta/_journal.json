@@ -64,6 +64,13 @@
       "when": 1792260300000,
       "tag": "0008_student_typed_identity_and_exam_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1792260400000,
+      "tag": "0009_store_identity_only_with_attempt",
+      "breakpoints": true
     }
   ]
 }

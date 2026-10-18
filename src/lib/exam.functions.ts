@@ -71,37 +71,69 @@ function gradeQuestion(q: SnapshotQuestion, answer: string | undefined): boolean
   return gradeOpen(answer, q.correct_answer);
 }
 
-async function issueStudentToken(studentId: string) {
+interface StudentClaims {
+  sessionId: string;
+  fullName: string;
+  courseId: string;
+  courseName: string;
+  grade: number;
+  examCode: string | null;
+  accessibleMode: boolean;
+}
+
+function encodeSessionClaims(claims: StudentClaims): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(claims));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function decodeSessionClaims(payload: string): StudentClaims {
+  const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(base64);
+  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes)) as StudentClaims;
+}
+
+async function issueStudentToken(claims: StudentClaims) {
   const signingKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
   if (!signingKey) throw new Error("No está configurada la firma de sesión del estudiante.");
   const { createHmac } = await import("node:crypto");
-  const signature = createHmac("sha256", signingKey).update(`quiz-student:${studentId}`).digest("base64url");
-  return `${studentId}.${signature}`;
+  const payload = encodeSessionClaims(claims);
+  const signature = createHmac("sha256", signingKey).update(`quiz-session:${payload}`).digest("base64url");
+  return `${payload}.${signature}`;
 }
 
 async function verifyStudent(studentId: string, studentToken: string) {
-  const [tokenStudentId, signature] = studentToken.split(".");
+  const [payload, signature] = studentToken.split(".");
   const signingKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
-  if (!signingKey || tokenStudentId !== studentId || !signature) {
+  if (!signingKey || !payload || !signature) {
     throw new Error("Sesión de estudiante inválida. Ingresa nuevamente.");
   }
   const { createHmac, timingSafeEqual } = await import("node:crypto");
-  const expected = createHmac("sha256", signingKey).update(`quiz-student:${studentId}`).digest("base64url");
+  const expected = createHmac("sha256", signingKey).update(`quiz-session:${payload}`).digest("base64url");
   const expectedBytes = new TextEncoder().encode(expected);
   const actualBytes = new TextEncoder().encode(signature);
   if (actualBytes.length !== expectedBytes.length || !timingSafeEqual(actualBytes, expectedBytes)) {
     throw new Error("Sesión de estudiante inválida. Ingresa nuevamente.");
   }
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: student } = await supabaseAdmin
-    .from("students")
-    .select("id, full_name, course_id, active, accessible_mode, courses(name, grade)")
-    .eq("id", studentId)
-    .single();
-  if (!student || !student.active) {
-    throw new Error("Estudiante inactivo o no encontrado.");
+  let claims: StudentClaims;
+  try {
+    claims = decodeSessionClaims(payload);
+  } catch {
+    throw new Error("Sesión de estudiante inválida. Ingresa nuevamente.");
   }
-  return { supabaseAdmin, student };
+  if (
+    claims.sessionId !== studentId ||
+    typeof claims.fullName !== "string" ||
+    typeof claims.courseId !== "string" ||
+    typeof claims.courseName !== "string" ||
+    !Number.isInteger(claims.grade)
+  ) {
+    throw new Error("Sesión de estudiante inválida. Ingresa nuevamente.");
+  }
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return { supabaseAdmin, student: claims };
 }
 
 async function validateExamPassword(examPassword: string) {
@@ -125,91 +157,60 @@ export const getExamCourses = createServerFn({ method: "POST" })
     return courses ?? [];
   });
 
-export const getExamStudents = createServerFn({ method: "POST" })
-  .inputValidator((input: { examPassword: string; courseId: string }) => input)
-  .handler(async ({ data }) => {
-    await validateExamPassword(data.examPassword);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: students, error } = await supabaseAdmin
-      .from("students")
-      .select("id, full_name")
-      .eq("course_id", data.courseId)
-      .eq("active", true)
-      .order("full_name");
-    if (error) throw new Error("No se pudo cargar la lista del curso.");
-    return students ?? [];
-  });
-
 export const studentLogin = createServerFn({ method: "POST" })
   .inputValidator((input: { examPassword: string; courseName: string; fullName: string; examCode?: string }) => input)
   .handler(async ({ data }) => {
     await validateExamPassword(data.examPassword);
-    const fullName = data.fullName.trim().replace(/\s+/g, " ");
-    const requestedCode = (data.examCode ?? "").trim();
+    const fullName = typeof data.fullName === "string" ? data.fullName.trim().replace(/\s+/g, " ") : "";
+    const typedCourse = typeof data.courseName === "string" ? data.courseName.trim() : "";
+    const requestedCode = typeof data.examCode === "string" ? data.examCode.trim() : "";
     if (fullName.length < 4 || fullName.length > 120) throw new Error("Escribe tu nombre y apellido completos.");
-    if (requestedCode && !/^\d{1,6}$/.test(requestedCode)) throw new Error("El código debe contener solo números.");
+    const shortExamCodes = ["100", "101", "102"];
+    if (requestedCode && !shortExamCodes.includes(requestedCode)) {
+      throw new Error("El código asignado debe ser 100, 101 o 102. Si no te dieron un código, deja el espacio vacío.");
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: courses, error: coursesError } = await supabaseAdmin.from("courses").select("id, name, grade");
     if (coursesError) throw new Error("No se pudieron validar los cursos.");
-    const course = (courses ?? []).find((item) => normalize(item.name).replace(/\s+/g, "") === normalize(data.courseName).replace(/\s+/g, ""));
+    const course = (courses ?? []).find((item) => normalize(item.name).replace(/\s+/g, "") === normalize(typedCourse).replace(/\s+/g, ""));
     if (!course) throw new Error("No encontramos ese curso. Revisa el formato, por ejemplo 6A o 10B.");
-    const { data: roster, error: rosterError } = await supabaseAdmin
-      .from("students")
-      .select("id, full_name, course_id, active, accessible_mode, exam_code")
-      .eq("course_id", course.id)
-      .eq("active", true);
-    if (rosterError) throw new Error("No se pudo validar el estudiante.");
-    let student = (roster ?? []).find((item) => normalize(item.full_name).replace(/\s+/g, " ") === normalize(fullName).replace(/\s+/g, " "));
-    if (!student) {
-      let assignedCode = requestedCode;
-      if (!assignedCode) {
-        const { data: generated, error: codeError } = await supabaseAdmin.rpc("next_course_exam_code", { course_uuid: course.id });
-        if (codeError || !generated) throw new Error("No se pudo generar el código automático. Consulta con tu profesor.");
-        assignedCode = generated;
-      }
-      const { data: created, error: createError } = await supabaseAdmin
-        .from("students")
-        .insert({ full_name: fullName, course_id: course.id, access_code: `auto-${crypto.randomUUID()}`, exam_code: assignedCode, accessible_mode: ["100", "101", "102"].includes(requestedCode) })
-        .select("id, full_name, course_id, active, accessible_mode, exam_code")
-        .single();
-      if (createError || !created) throw new Error("No se pudo registrar tu ingreso. Revisa tu nombre y vuelve a intentarlo.");
-      student = created;
-    } else if (requestedCode) {
-      const { data: updated, error: updateError } = await supabaseAdmin
-        .from("students")
-        .update({ exam_code: requestedCode, accessible_mode: ["100", "101", "102"].includes(requestedCode) })
-        .eq("id", student.id)
-        .select("id, full_name, course_id, active, accessible_mode, exam_code")
-        .single();
-      if (updateError || !updated) throw new Error("No se pudo aplicar el código asignado.");
-      student = updated;
-    } else if (!student.exam_code) {
-      const { data: generated, error: codeError } = await supabaseAdmin.rpc("next_course_exam_code", { course_uuid: course.id });
-      if (codeError || !generated) throw new Error("No se pudo generar el código automático. Consulta con tu profesor.");
-      const { data: updated, error: updateError } = await supabaseAdmin.from("students").update({ exam_code: generated }).eq("id", student.id).select("id, full_name, course_id, active, accessible_mode, exam_code").single();
-      if (updateError || !updated) throw new Error("No se pudo asignar el código automático.");
-      student = updated;
-    }
-    const studentToken = await issueStudentToken(student.id);
     const { data: window } = await supabaseAdmin
       .from("exam_windows")
       .select("enabled, duration_minutes")
       .eq("grade", course.grade)
       .single();
-    const { data: attempts } = await supabaseAdmin
+    if (!window?.enabled) throw new Error("El examen de tu grado aún no está habilitado por el profesor.");
+    const attemptQuery = supabaseAdmin
       .from("attempts")
-      .select("id, submitted_at, started_at, deadline_at, score, exam_code")
-      .eq("student_id", student.id)
+      .select("id, session_id, submitted_at, started_at, deadline_at, score, exam_code, accessible_mode")
+      .eq("course_id", course.id)
+      .eq("student_name", fullName)
       .order("created_at", { ascending: false })
       .limit(1);
+    const { data: attempts, error: attemptError } = await attemptQuery;
+    if (attemptError) throw new Error("No se pudo consultar el historial del intento. Verifica que estén aplicadas las migraciones de la base de datos.");
     const last = attempts?.[0] ?? null;
-    return {
-      studentId: student.id,
-      studentToken,
-      fullName: student.full_name,
+    if (last && requestedCode && (requestedCode !== last.exam_code || shortExamCodes.includes(requestedCode) !== last.accessible_mode)) {
+      throw new Error("Ya existe un intento con ese nombre y curso usando otro código. Consulta con tu profesor.");
+    }
+    const sessionId = last?.session_id ?? crypto.randomUUID();
+    const claims: StudentClaims = {
+      sessionId,
+      fullName,
+      courseId: course.id,
       courseName: course.name,
       grade: course.grade,
-      examCode: student.exam_code,
+      examCode: last?.exam_code ?? (requestedCode || null),
+      accessibleMode: last?.accessible_mode ?? shortExamCodes.includes(requestedCode),
+    };
+    const studentToken = await issueStudentToken(claims);
+    return {
+      studentId: sessionId,
+      studentToken,
+      fullName,
+      courseName: course.name,
+      grade: course.grade,
+      examCode: claims.examCode,
       examEnabled: window?.enabled ?? false,
       durationMinutes: Math.min(window?.duration_minutes ?? 30, 30),
       attempt: last
@@ -228,7 +229,7 @@ export const startExam = createServerFn({ method: "POST" })
   .inputValidator((input: { studentId: string; studentToken: string }) => input)
   .handler(async ({ data }) => {
     const { supabaseAdmin, student } = await verifyStudent(data.studentId, data.studentToken);
-    const course = student.courses as unknown as { name: string; grade: number };
+    const course = { id: student.courseId, name: student.courseName, grade: student.grade };
 
     const { data: window } = await supabaseAdmin
       .from("exam_windows")
@@ -241,7 +242,7 @@ export const startExam = createServerFn({ method: "POST" })
     const { data: existing } = await supabaseAdmin
       .from("attempts")
       .select("*")
-      .eq("student_id", student.id)
+      .eq("session_id", student.sessionId)
       .is("submitted_at", null)
       .order("created_at", { ascending: false })
       .limit(1);
@@ -252,7 +253,7 @@ export const startExam = createServerFn({ method: "POST" })
         deadlineAt: open.deadline_at,
         questions: (open.question_snapshot as unknown as SnapshotQuestion[]).map(toStudentQuestion),
         answers: (open.answers as AnswerMap) ?? {},
-        fullName: student.full_name,
+        fullName: student.fullName,
         courseName: course.name,
         grade: course.grade,
       };
@@ -261,16 +262,6 @@ export const startExam = createServerFn({ method: "POST" })
       // Past deadline but never submitted: auto-submit now
       await finalizeAttempt(supabaseAdmin, open, true);
       throw new Error("Tu tiempo había terminado. El examen se entregó automáticamente.");
-    }
-
-    const { data: anySubmitted } = await supabaseAdmin
-      .from("attempts")
-      .select("id")
-      .eq("student_id", student.id)
-      .not("submitted_at", "is", null)
-      .limit(1);
-    if (anySubmitted && anySubmitted.length > 0) {
-      throw new Error("Ya entregaste tu examen. Solo el profesor puede reabrirlo.");
     }
 
     const { data: questions } = await supabaseAdmin
@@ -286,7 +277,7 @@ export const startExam = createServerFn({ method: "POST" })
       (typeof requiredTypes)[number],
       typeof questions
     >;
-    const accessibleMode = student.accessible_mode === true;
+    const accessibleMode = student.accessibleMode === true;
     const counts: Record<(typeof requiredTypes)[number], number> = accessibleMode
       ? { multiple: 3, complete: 2, open: 2, image: 3 }
       : { multiple: 5, complete: 5, open: 5, image: 5 };
@@ -303,15 +294,25 @@ export const startExam = createServerFn({ method: "POST" })
       options: q.options ? shuffle(q.options as string[]) : null,
     }));
 
+    let examCode = student.examCode;
+    if (!examCode) {
+      const { data: generated, error: codeError } = await supabaseAdmin.rpc("next_course_exam_code", { course_uuid: student.courseId });
+      if (codeError || !generated) throw new Error("No se pudo asignar el código automático. Verifica la migración de códigos.");
+      examCode = generated;
+    }
     const durationMinutes = Math.min(Math.max(window.duration_minutes || 30, 1), 30);
     const deadline = new Date(Date.now() + durationMinutes * 60_000);
     const { data: attempt, error } = await supabaseAdmin
       .from("attempts")
       .insert({
-        student_id: student.id,
-        course_id: student.course_id,
+        student_id: null,
+        session_id: student.sessionId,
+        student_name: student.fullName,
+        course_name: student.courseName,
+        accessible_mode: accessibleMode,
+        course_id: student.courseId,
         grade: course.grade,
-        exam_code: student.exam_code,
+        exam_code: examCode,
         deadline_at: deadline.toISOString(),
         question_snapshot: selected,
       })
@@ -323,7 +324,7 @@ export const startExam = createServerFn({ method: "POST" })
       deadlineAt: deadline.toISOString(),
       questions: selected.map(toStudentQuestion),
       answers: {} as AnswerMap,
-      fullName: student.full_name,
+      fullName: student.fullName,
       courseName: course.name,
       grade: course.grade,
     };
@@ -332,13 +333,13 @@ export const startExam = createServerFn({ method: "POST" })
 export const saveAnswers = createServerFn({ method: "POST" })
   .inputValidator((input: { studentId: string; studentToken: string; attemptId: string; answers: AnswerMap }) => input)
   .handler(async ({ data }) => {
-    const { supabaseAdmin } = await verifyStudent(data.studentId, data.studentToken);
+    const { supabaseAdmin, student } = await verifyStudent(data.studentId, data.studentToken);
     const { data: attempt } = await supabaseAdmin
       .from("attempts")
-      .select("id, student_id, submitted_at, deadline_at, answers, question_snapshot")
+      .select("id, session_id, submitted_at, deadline_at, answers, question_snapshot")
       .eq("id", data.attemptId)
       .single();
-    if (!attempt || attempt.student_id !== data.studentId) throw new Error("Intento inválido");
+    if (!attempt || attempt.session_id !== student.sessionId) throw new Error("Intento inválido");
     if (attempt.submitted_at) return { saved: false };
     const snapshot = attempt.question_snapshot as unknown as SnapshotQuestion[];
     if (new Date(attempt.deadline_at) <= new Date()) {
@@ -358,10 +359,10 @@ export const logAttemptEvent = createServerFn({ method: "POST" })
     if (!allowed.includes(data.eventType)) return { logged: false };
     const { data: attempt } = await supabaseAdmin
       .from("attempts")
-      .select("id, student_id, submitted_at")
+      .select("id, session_id, submitted_at")
       .eq("id", data.attemptId)
       .single();
-    if (!attempt || attempt.student_id !== student.id || attempt.submitted_at) {
+    if (!attempt || attempt.session_id !== student.sessionId || attempt.submitted_at) {
       return { logged: false };
     }
     await supabaseAdmin.from("attempt_events").insert({
@@ -394,13 +395,13 @@ async function finalizeAttempt(
 export const submitExam = createServerFn({ method: "POST" })
   .inputValidator((input: { studentId: string; studentToken: string; attemptId: string; answers: AnswerMap }) => input)
   .handler(async ({ data }) => {
-    const { supabaseAdmin } = await verifyStudent(data.studentId, data.studentToken);
+    const { supabaseAdmin, student } = await verifyStudent(data.studentId, data.studentToken);
     const { data: attempt } = await supabaseAdmin
       .from("attempts")
       .select("*")
       .eq("id", data.attemptId)
       .single();
-    if (!attempt || attempt.student_id !== data.studentId) throw new Error("Intento inválido");
+    if (!attempt || attempt.session_id !== student.sessionId) throw new Error("Intento inválido");
     if (attempt.submitted_at) return { score: attempt.score, already: true };
     const auto = new Date(attempt.deadline_at) <= new Date();
     const snapshot = attempt.question_snapshot as unknown as SnapshotQuestion[];
@@ -423,7 +424,7 @@ export const getResult = createServerFn({ method: "POST" })
     const { data: attempt } = await supabaseAdmin
       .from("attempts")
       .select("*")
-      .eq("student_id", data.studentId)
+      .eq("session_id", student.sessionId)
       .not("submitted_at", "is", null)
       .order("submitted_at", { ascending: false })
       .limit(1)
@@ -437,8 +438,8 @@ export const getResult = createServerFn({ method: "POST" })
       .eq("attempt_id", attempt.id)
       .order("created_at", { ascending: true });
     return {
-      fullName: student.full_name,
-      courseName: (student.courses as unknown as { name: string }).name,
+      fullName: student.fullName,
+      courseName: student.courseName,
       score: attempt.score,
       startedAt: attempt.started_at,
       submittedAt: attempt.submitted_at,

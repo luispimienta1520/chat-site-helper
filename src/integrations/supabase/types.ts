@@ -48,48 +48,60 @@ export type Database = {
           answers: Json
           auto_submitted: boolean
           course_id: string
+          course_name: string | null
           created_at: string
           deadline_at: string
           exam_code: string | null
+          accessible_mode: boolean
           grade: number
           id: string
           question_snapshot: Json
           reopened: boolean
+          session_id: string | null
           score: number | null
           started_at: string
-          student_id: string
+          student_id: string | null
+          student_name: string | null
           submitted_at: string | null
         }
         Insert: {
           answers?: Json
           auto_submitted?: boolean
           course_id: string
+          course_name?: string | null
           created_at?: string
           deadline_at: string
           exam_code?: string | null
+          accessible_mode?: boolean
           grade: number
           id?: string
           question_snapshot?: Json
           reopened?: boolean
+          session_id?: string | null
           score?: number | null
           started_at?: string
-          student_id: string
+          student_id?: string | null
+          student_name?: string | null
           submitted_at?: string | null
         }
         Update: {
           answers?: Json
           auto_submitted?: boolean
           course_id?: string
+          course_name?: string | null
           created_at?: string
           deadline_at?: string
           exam_code?: string | null
+          accessible_mode?: boolean
           grade?: number
           id?: string
           question_snapshot?: Json
           reopened?: boolean
+          session_id?: string | null
           score?: number | null
           started_at?: string
-          student_id?: string
+          student_id?: string | null
+          student_name?: string | null
           submitted_at?: string | null
         }
         Relationships: [

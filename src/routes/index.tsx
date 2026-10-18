@@ -115,8 +115,8 @@ function Index() {
                     <Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Escribe tus nombres y apellidos" className="h-14 text-center text-lg" autoComplete="name" required />
                   </label>
                   <label className="flex flex-col gap-2 text-sm font-medium">
-                    Código asignado por el profesor (opcional)
-                    <Input value={examCode} onChange={(e) => setExamCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))} inputMode="numeric" placeholder="Déjalo vacío si no te dieron uno" className="h-14 text-center text-lg tracking-widest" />
+                    Código asignado por el profesor (opcional: 100, 101 o 102)
+                    <Input value={examCode} onChange={(e) => setExamCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))} inputMode="numeric" placeholder="Déjalo vacío si no te dieron uno" className="h-14 text-center text-lg tracking-widest" />
                   </label>
                 </>
               )}
