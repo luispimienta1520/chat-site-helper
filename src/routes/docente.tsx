@@ -31,6 +31,8 @@ type QuestionType = "multiple" | "complete" | "open" | "image" | "true_false";
 type Question = {
   id: string;
   grade: number;
+  period: number | null;
+  topic: string | null;
   type: QuestionType;
   prompt: string;
   options: string[] | null;
@@ -42,6 +44,47 @@ type Question = {
   accessible_mode: boolean;
 };
 type ExamWindow = { id: string; grade: number; enabled: boolean; duration_minutes: number };
+type CurriculumUnit = { grade: number; period: number; topic: string; tools: string[] };
+type AssessmentKind = "practice" | "work" | "quiz";
+type AssessmentTemplate = {
+  id: string;
+  grade: number;
+  period: number;
+  kind: AssessmentKind;
+  item_number: number;
+  title: string;
+  instructions: string | null;
+  technical_checks: string[];
+  content_ready: boolean;
+  in_class_only: boolean;
+  allowed_extensions: string[];
+  max_file_size_bytes: number;
+};
+type CourseAssessment = {
+  id: string;
+  template_id: string;
+  course_id: string;
+  enabled: boolean;
+  opens_at: string | null;
+  due_at: string | null;
+  duration_minutes: number;
+};
+type ActivitySubmission = {
+  id: string;
+  course_assessment_id: string;
+  declared_student_name: string;
+  file_path: string;
+  file_name: string;
+  file_size_bytes: number;
+  received_at: string;
+  punctuality_cap: number;
+  technical_status: string;
+  technical_score: number | null;
+  teacher_score: number | null;
+  final_score: number | null;
+  teacher_feedback: string | null;
+  identity_verified: boolean;
+};
 type Attempt = {
   id: string;
   student_id: string | null;
@@ -64,6 +107,8 @@ type Credential = { name: string; course: string; code: string };
 type QuestionDraft = {
   id?: string;
   grade: number;
+  period: number;
+  topic: string;
   type: QuestionType;
   prompt: string;
   optionsText: string;
@@ -82,14 +127,17 @@ const QUESTION_TYPES: { value: QuestionType; label: string }[] = [
   { value: "true_false", label: "Verdadero o falso" },
 ];
 const TABS = [
+  ["aula", "Aula Virtual"],
+  ["entregas", "Entregas y notas"],
   ["resultados", "Resultados"],
-  ["estudiantes", "Estudiantes"],
   ["preguntas", "Preguntas"],
-  ["examenes", "Exámenes"],
+  ["examenes", "Quiz piloto anterior"],
 ] as const;
 
-const blankQuestion = (grade = 6): QuestionDraft => ({
+const blankQuestion = (grade = 6, period = 1): QuestionDraft => ({
   grade,
+  period,
+  topic: "",
   type: "multiple",
   prompt: "",
   optionsText: "",
@@ -118,6 +166,12 @@ function downloadCsv(filename: string, rows: unknown[][]) {
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+function toDateTimeLocal(value: string | null | undefined) {
+  if (!value) return "";
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
 function normalized(text: string) {
@@ -160,11 +214,16 @@ function TeacherPage() {
   const [authorized, setAuthorized] = useState(false);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("resultados");
+  const [tab, setTab] = useState<(typeof TABS)[number][0] | "estudiantes">("aula");
   const [courses, setCourses] = useState<Course[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [windows, setWindows] = useState<ExamWindow[]>([]);
+  const [curriculum, setCurriculum] = useState<CurriculumUnit[]>([]);
+  const [assessmentTemplates, setAssessmentTemplates] = useState<AssessmentTemplate[]>([]);
+  const [courseAssessments, setCourseAssessments] = useState<CourseAssessment[]>([]);
+  const [activitySubmissions, setActivitySubmissions] = useState<ActivitySubmission[]>([]);
+  const [submissionDrafts, setSubmissionDrafts] = useState<Record<string, { technical: string; teacher: string; feedback: string }>>({});
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [events, setEvents] = useState<AttemptEvent[]>([]);
   const [courseFilter, setCourseFilter] = useState("all");
@@ -176,7 +235,12 @@ function TeacherPage() {
   const [bulkText, setBulkText] = useState("");
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [questionGrade, setQuestionGrade] = useState(6);
+  const [questionPeriod, setQuestionPeriod] = useState<number | null>(1);
   const [questionDraft, setQuestionDraft] = useState<QuestionDraft | null>(null);
+  const [assessmentPeriod, setAssessmentPeriod] = useState(1);
+  const [assessmentCourseId, setAssessmentCourseId] = useState("");
+  const [assessmentDraft, setAssessmentDraft] = useState<{ templateId: string; title: string; instructions: string; technicalChecksText: string } | null>(null);
+  const [scheduleDrafts, setScheduleDrafts] = useState<Record<string, { opensAt: string; dueAt: string }>>({});
   const [selectedAttemptId, setSelectedAttemptId] = useState("");
   const [selectedAttemptIds, setSelectedAttemptIds] = useState<string[]>([]);
 
@@ -190,6 +254,10 @@ function TeacherPage() {
         .select("id,student_id,course_id,grade,started_at,deadline_at,submitted_at,exam_code,student_name,course_name,auto_submitted,score,answers,question_snapshot,courses(name)")
         .order("started_at", { ascending: false }),
       supabase.from("attempt_events").select("attempt_id,event_type,created_at").order("created_at"),
+      supabase.from("curriculum_units").select("grade,period,topic,tools").order("grade").order("period"),
+      supabase.from("assessment_templates").select("*").order("grade").order("period").order("kind").order("item_number"),
+      supabase.from("course_assessments").select("*").order("course_id"),
+      supabase.from("assessment_submissions").select("*").order("received_at", { ascending: false }),
     ]);
     const failed = results.find((result) => result.error);
     if (failed?.error) throw failed.error;
@@ -199,6 +267,10 @@ function TeacherPage() {
     setWindows((results[2].data ?? []) as ExamWindow[]);
     setAttempts((results[3].data ?? []) as Attempt[]);
     setEvents((results[4].data ?? []) as AttemptEvent[]);
+    setCurriculum((results[5].data ?? []) as CurriculumUnit[]);
+    setAssessmentTemplates((results[6].data ?? []) as AssessmentTemplate[]);
+    setCourseAssessments((results[7].data ?? []) as CourseAssessment[]);
+    setActivitySubmissions((results[8].data ?? []) as ActivitySubmission[]);
   }
 
   useEffect(() => {
@@ -362,6 +434,8 @@ function TeacherPage() {
     }
     const payload = {
       grade: questionDraft.grade,
+      period: questionDraft.period,
+      topic: questionDraft.topic.trim(),
       type: questionDraft.type,
       prompt: questionDraft.prompt.trim(),
       options: isChoiceQuestion ? options : null,
@@ -399,6 +473,118 @@ function TeacherPage() {
     if (error) setMessage(error.message);
     else {
       setMessage(`Examen de ${window.grade}º ${!window.enabled ? "habilitado" : "cerrado"}. Duración máxima: 30 minutos.`);
+      await refresh();
+    }
+  }
+
+  function scheduleDraft(item: CourseAssessment) {
+    return scheduleDrafts[item.id] ?? {
+      opensAt: toDateTimeLocal(item.opens_at),
+      dueAt: toDateTimeLocal(item.due_at),
+    };
+  }
+
+  async function saveAssessmentSchedule(item: CourseAssessment) {
+    const schedule = scheduleDraft(item);
+    if (!schedule.opensAt || !schedule.dueAt || new Date(schedule.dueAt) <= new Date(schedule.opensAt)) {
+      setMessage("Define una fecha y hora de apertura y otra de cierre posterior.");
+      return;
+    }
+    const { error } = await supabase.from("course_assessments").update({
+      opens_at: new Date(schedule.opensAt).toISOString(),
+      due_at: new Date(schedule.dueAt).toISOString(),
+    }).eq("id", item.id);
+    if (error) setMessage(error.message);
+    else {
+      setMessage("Horario guardado. Se interpreta en la hora local de Colombia.");
+      await refresh();
+    }
+  }
+
+  async function saveAssessmentTemplate(template: AssessmentTemplate) {
+    if (!assessmentDraft || assessmentDraft.templateId !== template.id) return;
+    const checks = assessmentDraft.technicalChecksText.split(/\r?\n/).map((check) => check.trim()).filter(Boolean);
+    const approvedQuestions = questions.filter((question) => question.grade === template.grade && question.period === template.period && question.status === "approved").length;
+    const contentReady = assessmentDraft.title.trim().length > 0
+      && assessmentDraft.instructions.trim().length > 0
+      && (template.kind === "quiz" ? approvedQuestions >= 20 : checks.length > 0);
+    const { error } = await supabase.from("assessment_templates").update({
+      title: assessmentDraft.title.trim(),
+      instructions: assessmentDraft.instructions.trim(),
+      technical_checks: checks,
+      content_ready: contentReady,
+    }).eq("id", template.id);
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+    setAssessmentDraft(null);
+    setMessage(contentReady
+      ? "Contenido guardado. Completa el horario del curso para poder habilitarlo."
+      : template.kind === "quiz"
+        ? `Contenido guardado como borrador. Faltan preguntas aprobadas (${approvedQuestions}/20).`
+        : "Contenido guardado como borrador. Agrega al menos un criterio técnico verificable antes de habilitar.");
+    await refresh();
+  }
+
+  async function toggleCourseAssessment(template: AssessmentTemplate, item: CourseAssessment) {
+    if (!item.enabled) {
+      if (!template.content_ready) {
+        setMessage("Este elemento sigue sin configurar. Completa sus instrucciones, criterios y contenido antes de habilitarlo.");
+        return;
+      }
+      if (!item.opens_at || !item.due_at) {
+        setMessage("Define el horario de apertura y cierre antes de habilitar.");
+        return;
+      }
+    }
+    const { error } = await supabase.from("course_assessments").update({ enabled: !item.enabled }).eq("id", item.id);
+    if (error) setMessage(error.message);
+    else {
+      setMessage(item.enabled ? "Elemento deshabilitado. Los envíos e intentos anteriores se conservan." : "Elemento habilitado para el curso seleccionado.");
+      await refresh();
+    }
+  }
+
+  function submissionDraft(submission: ActivitySubmission) {
+    return submissionDrafts[submission.id] ?? {
+      technical: submission.technical_score === null ? "" : String(submission.technical_score),
+      teacher: submission.teacher_score === null ? "" : String(submission.teacher_score),
+      feedback: submission.teacher_feedback ?? "",
+    };
+  }
+
+  async function openSubmissionFile(submission: ActivitySubmission) {
+    const { data, error } = await supabase.storage.from("aula-entregas").createSignedUrl(submission.file_path, 60);
+    if (error || !data?.signedUrl) {
+      setMessage(error?.message ?? "No se pudo abrir el archivo privado.");
+      return;
+    }
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  }
+
+  async function saveSubmissionReview(submission: ActivitySubmission) {
+    const draft = submissionDraft(submission);
+    const technical = Number(draft.technical);
+    const teacher = Number(draft.teacher);
+    if (!Number.isFinite(technical) || technical < 1 || technical > 10 || !Number.isFinite(teacher) || teacher < 1 || teacher > 10) {
+      setMessage("Registra una nota técnica y una nota docente entre 1 y 10 para calcular la definitiva.");
+      return;
+    }
+    const { data: userData } = await supabase.auth.getUser();
+    const { error } = await supabase.from("assessment_submissions").update({
+      technical_score: technical,
+      technical_status: "passed",
+      teacher_score: teacher,
+      teacher_feedback: draft.feedback.trim() || null,
+      graded_by: userData.user?.id ?? null,
+      identity_verified: true,
+      identity_verified_at: new Date().toISOString(),
+      identity_verified_by: userData.user?.id ?? null,
+    }).eq("id", submission.id);
+    if (error) setMessage(error.message);
+    else {
+      setMessage("Revisión guardada. La nota definitiva se calcula con el promedio de las dos revisiones, limitado por el tope de puntualidad.");
       await refresh();
     }
   }
@@ -443,7 +629,15 @@ function TeacherPage() {
   }), [attempts, courseFilter, studentSearch]);
 
   const selectedAttempt = attempts.find((attempt) => attempt.id === selectedAttemptId) ?? null;
-  const questionsByGrade = questions.filter((question) => question.grade === questionGrade);
+  const questionsByGrade = questions.filter((question) => question.grade === questionGrade && question.period === questionPeriod);
+  const currentAssessmentCourseId = assessmentCourseId || courses[0]?.id || "";
+  const currentAssessmentCourse = courses.find((course) => course.id === currentAssessmentCourseId) ?? null;
+  const currentCurriculumUnit = currentAssessmentCourse
+    ? curriculum.find((unit) => unit.grade === currentAssessmentCourse.grade && unit.period === assessmentPeriod) ?? null
+    : null;
+  const currentAssessmentTemplates = currentAssessmentCourse
+    ? assessmentTemplates.filter((template) => template.grade === currentAssessmentCourse.grade && template.period === assessmentPeriod)
+    : [];
 
   function exportResults() {
     const rows: unknown[][] = [["Estudiante", "Curso", "Grado", "Código de examen", "Nota / 10", "Inicio", "Entrega", "Duración (segundos)", "Salidas de pestaña", "Salidas de pantalla completa", "Entrega automática"]];
@@ -488,8 +682,8 @@ function TeacherPage() {
             <img src={mascot} alt="" width={56} height={56} />
             <div>
               <p className="text-sm font-semibold uppercase tracking-wide text-primary">River International School</p>
-              <h1 className="text-2xl font-bold">Panel docente · Quiz de Programación</h1>
-              <p className="text-sm text-muted-foreground">4º periodo · {email}</p>
+              <h1 className="text-2xl font-bold">Panel docente · Aula Virtual</h1>
+              <p className="text-sm text-muted-foreground">Programación y Tecnología · {email}</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -513,6 +707,171 @@ function TeacherPage() {
             </Button>
           ))}
         </nav>
+
+        {tab === "aula" && (
+          <section className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Controles del periodo</CardTitle>
+                <CardDescription>Elige curso y periodo. Cada práctica, trabajo y quiz tiene su propio control. Todo comienza cerrado; los intentos y entregas existentes se conservan al deshabilitar.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-4 md:grid-cols-2">
+                <label className="grid gap-1 text-sm font-medium">Curso
+                  <select className="h-11 rounded-md border bg-background px-3" value={currentAssessmentCourseId} onChange={(event) => setAssessmentCourseId(event.target.value)}>
+                    {courses.map((course) => <option key={course.id} value={course.id}>{course.grade}º · {course.name}</option>)}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-sm font-medium">Periodo
+                  <select className="h-11 rounded-md border bg-background px-3" value={assessmentPeriod} onChange={(event) => setAssessmentPeriod(Number(event.target.value))}>
+                    {[1,2,3,4].map((period) => <option key={period} value={period}>Periodo {period}</option>)}
+                  </select>
+                </label>
+              </CardContent>
+            </Card>
+
+            {currentAssessmentCourse && currentCurriculumUnit && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>{currentAssessmentCourse.grade}º · {currentAssessmentCourse.name} · Periodo {assessmentPeriod}</CardTitle>
+                  <CardDescription>{currentCurriculumUnit.topic} · Herramientas: {currentCurriculumUnit.tools.join(", ")}</CardDescription>
+                </CardHeader>
+                <CardContent className="grid gap-4 lg:grid-cols-2">
+                  {currentAssessmentTemplates.map((template) => {
+                    const courseItem = courseAssessments.find((item) => item.template_id === template.id && item.course_id === currentAssessmentCourse.id);
+                    const schedule = courseItem ? scheduleDraft(courseItem) : { opensAt: "", dueAt: "" };
+                    const readyQuizQuestions = questions.filter((question) => question.grade === template.grade && question.period === template.period && question.status === "approved").length;
+                    const configured = template.content_ready && (template.kind !== "quiz" || readyQuizQuestions >= 20);
+                    const kindLabel = template.kind === "practice" ? `Práctica ${template.item_number}` : template.kind === "work" ? "Trabajo del periodo" : "Quiz del periodo";
+                    return (
+                      <article key={template.id} className="rounded-2xl border bg-card p-4 shadow-sm">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <h3 className="text-lg font-bold">{kindLabel}</h3>
+                            <p className="text-sm text-muted-foreground">{template.title}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">{template.kind === "quiz" ? `Banco aprobado: ${readyQuizQuestions}/20 · cuestionario cronometrado` : template.in_class_only ? "Actividad práctica en clase · tope por puntualidad 10/9/8" : "Entrega de archivo · tope por puntualidad 10/9/8"}</p>
+                          </div>
+                          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${courseItem?.enabled ? "bg-success text-success-foreground" : configured ? "bg-muted" : "bg-warning text-warning-foreground"}`}>
+                            {courseItem?.enabled ? "Habilitado" : configured ? "Cerrado" : "Contenido pendiente"}
+                          </span>
+                        </div>
+
+                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                          <label className="grid gap-1 text-sm font-medium">Abre
+                            <Input type="datetime-local" value={schedule.opensAt} onChange={(event) => courseItem && setScheduleDrafts((current) => ({ ...current, [courseItem.id]: { ...schedule, opensAt: event.target.value } }))} />
+                          </label>
+                          <label className="grid gap-1 text-sm font-medium">Cierra / fecha límite
+                            <Input type="datetime-local" value={schedule.dueAt} onChange={(event) => courseItem && setScheduleDrafts((current) => ({ ...current, [courseItem.id]: { ...schedule, dueAt: event.target.value } }))} />
+                          </label>
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">Las fechas se guardan y muestran en hora local de Colombia.</p>
+
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          {courseItem && <Button variant="outline" onClick={() => void saveAssessmentSchedule(courseItem)}>Guardar horario</Button>}
+                          <Button variant="outline" onClick={() => setAssessmentDraft({ templateId: template.id, title: template.title, instructions: template.instructions ?? "", technicalChecksText: (template.technical_checks ?? []).join("\n") })}>Configurar contenido</Button>
+                          <Button
+                            variant={courseItem?.enabled ? "outline" : "default"}
+                            disabled={!courseItem || (!courseItem.enabled && (!configured || !courseItem.opens_at || !courseItem.due_at))}
+                            onClick={() => courseItem && void toggleCourseAssessment(template, courseItem)}
+                          >{courseItem?.enabled ? "Deshabilitar" : "Habilitar"}</Button>
+                        </div>
+
+                        {assessmentDraft?.templateId === template.id && (
+                          <form className="mt-4 grid gap-3 rounded-xl border bg-muted/40 p-3" onSubmit={(event) => { event.preventDefault(); void saveAssessmentTemplate(template); }}>
+                            <label className="grid gap-1 text-sm font-medium">Nombre del elemento
+                              <Input value={assessmentDraft.title} onChange={(event) => setAssessmentDraft({ ...assessmentDraft, title: event.target.value })} required />
+                            </label>
+                            <label className="grid gap-1 text-sm font-medium">Instrucciones para el estudiante
+                              <Textarea value={assessmentDraft.instructions} onChange={(event) => setAssessmentDraft({ ...assessmentDraft, instructions: event.target.value })} rows={4} required placeholder="Escribe solo lo que se trabajó en clase." />
+                            </label>
+                            {template.kind !== "quiz" ? (
+                              <label className="grid gap-1 text-sm font-medium">Criterios técnicos verificables, uno por línea
+                                <Textarea value={assessmentDraft.technicalChecksText} onChange={(event) => setAssessmentDraft({ ...assessmentDraft, technicalChecksText: event.target.value })} rows={3} required placeholder="Se completará cuando definamos los requisitos de esta actividad." />
+                              </label>
+                            ) : (
+                              <p className="rounded-lg bg-background p-3 text-sm">Para marcar el quiz listo, crea y aprueba 20 preguntas de este periodo y grado.</p>
+                            )}
+                            <div className="flex flex-wrap gap-2"><Button type="submit">Guardar borrador de contenido</Button><Button type="button" variant="ghost" onClick={() => setAssessmentDraft(null)}>Cancelar</Button></div>
+                          </form>
+                        )}
+                      </article>
+                    );
+                  })}
+                  {!currentAssessmentTemplates.length && <p className="text-sm text-muted-foreground">No hay elementos creados para este curso y periodo.</p>}
+                </CardContent>
+              </Card>
+            )}
+            {currentAssessmentCourse && !currentCurriculumUnit && <p role="alert" className="rounded-xl border bg-card p-4">No se encontró la planeación para este curso y periodo. Actualiza la base de datos antes de habilitar elementos.</p>}
+          </section>
+        )}
+
+        {tab === "entregas" && (
+          <section className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Entregas y calificaciones de actividades</CardTitle>
+                <CardDescription>Los documentos son privados. La identidad se registra como nombre declarado y solo queda verificada cuando la confirmas. La revisión técnica se ingresa manualmente hasta definir comprobaciones objetivas para cada actividad.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <label className="mb-4 grid max-w-md gap-1 text-sm font-medium">Curso
+                  <select className="h-11 rounded-md border bg-background px-3" value={courseFilter} onChange={(event) => setCourseFilter(event.target.value)}>
+                    <option value="all">Todos los cursos</option>
+                    {courses.map((course) => <option key={course.id} value={course.id}>{course.grade}º · {course.name}</option>)}
+                  </select>
+                </label>
+                <div className="grid gap-4">
+                  {activitySubmissions.filter((submission) => {
+                    if (courseFilter === "all") return true;
+                    const item = courseAssessments.find((assessment) => assessment.id === submission.course_assessment_id);
+                    return item?.course_id === courseFilter;
+                  }).map((submission) => {
+                    const courseItem = courseAssessments.find((item) => item.id === submission.course_assessment_id);
+                    const template = assessmentTemplates.find((item) => item.id === courseItem?.template_id);
+                    const course = courses.find((item) => item.id === courseItem?.course_id);
+                    const draft = submissionDraft(submission);
+                    return (
+                      <article key={submission.id} className="grid gap-4 rounded-2xl border bg-card p-4 lg:grid-cols-[1.2fr_1fr]">
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <h3 className="text-lg font-bold">{submission.declared_student_name}</h3>
+                              <p className="text-sm text-muted-foreground">{course?.grade}º · {course?.name} · Periodo {template?.period} · {template?.title ?? "Actividad"}</p>
+                            </div>
+                            <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold">Tope de puntualidad {submission.punctuality_cap}/10</span>
+                          </div>
+                          <p className="text-sm">Recibido: {dateTime(submission.received_at)} · Identidad: {submission.identity_verified ? "verificada por docente" : "nombre declarado, pendiente de verificación"}</p>
+                          <p className="break-all text-sm">{submission.file_name} · {(submission.file_size_bytes / 1_048_576).toFixed(2)} MB</p>
+                          {submission.punctuality_cap === 10
+                            ? <p className="text-sm font-medium text-success">Entrega puntual, por puntualidad tienes 10/10, y a la espera de la revisión del documento.</p>
+                            : <p className="text-sm font-medium text-warning-foreground">{submission.punctuality_cap === 9 ? "Entregado fuera del tiempo establecido: un punto menos por puntualidad." : "Entrega tardía: dos puntos menos por puntualidad."} La nota definitiva no puede superar {submission.punctuality_cap}/10.</p>}
+                          <Button variant="outline" onClick={() => void openSubmissionFile(submission)}>Abrir archivo privado</Button>
+                        </div>
+                        <div className="grid content-start gap-3 rounded-xl bg-muted/40 p-3">
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <label className="grid gap-1 text-sm font-medium">Revisión técnica (1–10)
+                              <Input type="number" min="1" max="10" step="0.1" value={draft.technical} onChange={(event) => setSubmissionDrafts((current) => ({ ...current, [submission.id]: { ...draft, technical: event.target.value } }))} />
+                            </label>
+                            <label className="grid gap-1 text-sm font-medium">Calificación docente (1–10)
+                              <Input type="number" min="1" max="10" step="0.1" value={draft.teacher} onChange={(event) => setSubmissionDrafts((current) => ({ ...current, [submission.id]: { ...draft, teacher: event.target.value } }))} />
+                            </label>
+                          </div>
+                          <label className="grid gap-1 text-sm font-medium">Retroalimentación
+                            <Textarea rows={2} value={draft.feedback} onChange={(event) => setSubmissionDrafts((current) => ({ ...current, [submission.id]: { ...draft, feedback: event.target.value } }))} />
+                          </label>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <Button onClick={() => void saveSubmissionReview(submission)}>Guardar revisión</Button>
+                            <strong className="text-sm">Nota definitiva: {submission.final_score === null ? "pendiente de ambas revisiones" : `${Number(submission.final_score).toFixed(1)} / 10`}</strong>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                  {!activitySubmissions.length && <p className="rounded-xl border p-8 text-center text-sm text-muted-foreground">Aún no hay entregas registradas.</p>}
+                  {activitySubmissions.length > 0 && !activitySubmissions.some((submission) => courseFilter === "all" || courseAssessments.find((assessment) => assessment.id === submission.course_assessment_id)?.course_id === courseFilter) && <p className="rounded-xl border p-8 text-center text-sm text-muted-foreground">Este curso aún no tiene entregas.</p>}
+                </div>
+              </CardContent>
+            </Card>
+          </section>
+        )}
 
         {tab === "resultados" && (
           <section className="space-y-4">
@@ -650,11 +1009,11 @@ function TeacherPage() {
         {tab === "preguntas" && (
           <section className="space-y-4">
             <Card>
-              <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Banco de preguntas</CardTitle><CardDescription>El examen regular requiere 5 de selección, 5 de completar, 5 de verdadero o falso y 5 de diagramas. Los exámenes cortos usan opciones y diagramas.</CardDescription></div><div className="flex gap-2"><select className="h-10 rounded-md border bg-background px-3" value={questionGrade} onChange={(event) => setQuestionGrade(Number(event.target.value))}>{GRADES.map((grade) => <option key={grade} value={grade}>{grade}º</option>)}</select><Button onClick={() => setQuestionDraft(blankQuestion(questionGrade))}>Nueva pregunta</Button></div></div></CardHeader>
+              <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Banco de preguntas por periodo</CardTitle><CardDescription>Las preguntas antiguas sin periodo quedan archivadas y no se asignan a los nuevos quizzes. Solo carga temas vistos en clase.</CardDescription></div><div className="flex flex-wrap gap-2"><select className="h-10 rounded-md border bg-background px-3" value={questionGrade} onChange={(event) => setQuestionGrade(Number(event.target.value))}>{GRADES.map((grade) => <option key={grade} value={grade}>{grade}º</option>)}</select><select className="h-10 rounded-md border bg-background px-3" value={questionPeriod ?? "archive"} onChange={(event) => setQuestionPeriod(event.target.value === "archive" ? null : Number(event.target.value))}><option value="archive">Histórico sin periodo</option>{[1,2,3,4].map((period) => <option key={period} value={period}>Periodo {period}</option>)}</select><Button disabled={questionPeriod === null} onClick={() => setQuestionDraft(blankQuestion(questionGrade, questionPeriod ?? 1))}>Nueva pregunta</Button></div></div></CardHeader>
               <CardContent>
                 <div className="mb-4 grid gap-2 sm:grid-cols-4">{QUESTION_TYPES.map((type) => <div key={type.value} className="rounded-lg bg-muted px-3 py-2 text-sm"><strong>{questionsByGrade.filter((question) => question.type === type.value && question.status === "approved").length}</strong> aprobadas · {type.label}</div>)}</div>
                 <div className="space-y-3">{questionsByGrade.map((question) => <article key={question.id} className="rounded-xl border p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3"><div className="max-w-4xl"><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-primary">{QUESTION_TYPES.find((item) => item.value === question.type)?.label}{question.accessible_mode && " · Formato visual"}</p><p className="whitespace-pre-line font-medium">{question.prompt}</p>{question.image_url && <img src={question.image_url} alt="Vista previa de la pregunta" className="mt-2 max-h-48 rounded border object-contain" />}<p className="mt-2 text-sm text-muted-foreground">Respuesta: {question.correct_answer?.split("|")[0] ?? "—"}</p></div><div className="flex flex-wrap gap-2"><span className="rounded-full bg-muted px-3 py-1 text-xs">{question.status === "approved" ? "Aprobada" : "Borrador"}</span><Button size="sm" variant="outline" onClick={() => setQuestionDraft({ id: question.id, grade: question.grade, type: question.type, prompt: question.prompt, optionsText: (question.options ?? []).join("\n"), correctAnswer: question.correct_answer ?? "", explanation: question.explanation ?? "", imageUrl: question.image_url ?? "", accessibleMode: question.accessible_mode })}>Editar</Button><Button size="sm" onClick={() => toggleQuestionStatus(question)}>{question.status === "approved" ? "Pasar a borrador" : "Aprobar"}</Button></div></div>
+                  <div className="flex flex-wrap items-start justify-between gap-3"><div className="max-w-4xl"><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-primary">{question.period ? `Periodo ${question.period} · ` : "Histórico · "}{question.topic ? `${question.topic} · ` : ""}{QUESTION_TYPES.find((item) => item.value === question.type)?.label}{question.accessible_mode && " · Formato visual"}</p><p className="whitespace-pre-line font-medium">{question.prompt}</p>{question.image_url && <img src={question.image_url} alt="Vista previa de la pregunta" className="mt-2 max-h-48 rounded border object-contain" />}<p className="mt-2 text-sm text-muted-foreground">Respuesta: {question.correct_answer?.split("|")[0] ?? "—"}</p></div><div className="flex flex-wrap gap-2"><span className="rounded-full bg-muted px-3 py-1 text-xs">{question.status === "approved" ? "Aprobada" : "Borrador"}</span><Button size="sm" variant="outline" onClick={() => setQuestionDraft({ id: question.id, grade: question.grade, period: question.period ?? 1, topic: question.topic ?? "", type: question.type, prompt: question.prompt, optionsText: (question.options ?? []).join("\n"), correctAnswer: question.correct_answer ?? "", explanation: question.explanation ?? "", imageUrl: question.image_url ?? "", accessibleMode: question.accessible_mode })}>Editar</Button><Button size="sm" onClick={() => toggleQuestionStatus(question)}>{question.status === "approved" ? "Pasar a borrador" : "Aprobar"}</Button></div></div>
                 </article>)}{!questionsByGrade.length && <p className="py-8 text-center text-muted-foreground">No hay preguntas para este grado.</p>}</div>
               </CardContent>
             </Card>
@@ -663,6 +1022,8 @@ function TeacherPage() {
                 <CardHeader><CardTitle>{questionDraft.id ? "Editar pregunta" : "Nueva pregunta"}</CardTitle><CardDescription>Las preguntas nuevas quedan como borrador y no aparecen en exámenes hasta que las apruebes.</CardDescription></CardHeader>
                 <CardContent><form onSubmit={saveQuestion} className="grid gap-4 md:grid-cols-2">
                   <label className="grid gap-1 text-sm font-medium">Grado<select className="h-11 rounded-md border bg-background px-3" value={questionDraft.grade} onChange={(event) => setQuestionDraft({ ...questionDraft, grade: Number(event.target.value) })}>{GRADES.map((grade) => <option key={grade} value={grade}>{grade}º</option>)}</select></label>
+                  <label className="grid gap-1 text-sm font-medium">Periodo<select className="h-11 rounded-md border bg-background px-3" value={questionDraft.period} onChange={(event) => setQuestionDraft({ ...questionDraft, period: Number(event.target.value) })}>{[1,2,3,4].map((period) => <option key={period} value={period}>Periodo {period}</option>)}</select></label>
+                  <label className="grid gap-1 text-sm font-medium md:col-span-2">Tema o subtema evaluado<Input value={questionDraft.topic} onChange={(event) => setQuestionDraft({ ...questionDraft, topic: event.target.value })} required placeholder="Escribe el tema visto en este grado y periodo" /></label>
                   <label className="grid gap-1 text-sm font-medium">Tipo<select className="h-11 rounded-md border bg-background px-3" value={questionDraft.type} onChange={(event) => setQuestionDraft({ ...questionDraft, type: event.target.value as QuestionType })}>{QUESTION_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
                   <label className="grid gap-1 text-sm font-medium md:col-span-2">Enunciado<Textarea value={questionDraft.prompt} onChange={(event) => setQuestionDraft({ ...questionDraft, prompt: event.target.value })} required rows={3} /></label>
                   {(["multiple", "image", "true_false"].includes(questionDraft.type)) && <label className="grid gap-1 text-sm font-medium">Opciones, una por línea<Textarea value={questionDraft.optionsText} onChange={(event) => setQuestionDraft({ ...questionDraft, optionsText: event.target.value })} required rows={5} />{questionDraft.type === "true_false" && <span className="font-normal text-muted-foreground">Escribe Verdadero y Falso, una opción por línea.</span>}</label>}

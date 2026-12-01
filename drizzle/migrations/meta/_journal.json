@@ -92,6 +92,13 @@
       "when": 1792368002000,
       "tag": "0012_convert_open_questions_to_true_false",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796083200000,
+      "tag": "0013_aula_virtual_periods_and_assignments",
+      "breakpoints": true
     }
   ]
 }
