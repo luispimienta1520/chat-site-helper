@@ -10,7 +10,7 @@ import mascot from "@/assets/mascot.png";
 export const Route = createFileRoute("/docente")({
   head: () => ({
     meta: [
-      { title: "Panel docente — Quiz de Programación" },
+      { title: "Panel docente — Mi Aula Virtual de Programación" },
       { name: "robots", content: "noindex" },
     ],
   }),

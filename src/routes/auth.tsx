@@ -12,9 +12,9 @@ import mascot from "@/assets/mascot.png";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Acceso docente — Quiz de Programación" },
-      { name: "description", content: "Acceso protegido para el docente del quiz de programación." },
-      { property: "og:title", content: "Acceso docente — Quiz de Programación" },
+      { title: "Acceso docente — Mi Aula Virtual de Programación" },
+      { name: "description", content: "Acceso protegido al panel docente de Mi Aula Virtual de Programación." },
+      { property: "og:title", content: "Acceso docente — Mi Aula Virtual de Programación" },
       { property: "og:description", content: "Acceso protegido para el docente." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -64,7 +64,7 @@ function AuthPage() {
           <CardDescription>
             {mode === "login"
               ? "Inicia sesión con tu correo de docente."
-              : "Crea la cuenta autorizada para administrar el quiz."}
+              : "Crea la cuenta autorizada para administrar la plataforma."}
           </CardDescription>
         </CardHeader>
         <CardContent>
