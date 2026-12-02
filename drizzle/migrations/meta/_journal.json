@@ -99,6 +99,13 @@
       "when": 1796083200000,
       "tag": "0013_aula_virtual_periods_and_assignments",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796083300000,
+      "tag": "0014_course_period_access_and_lessons",
+      "breakpoints": true
     }
   ]
 }

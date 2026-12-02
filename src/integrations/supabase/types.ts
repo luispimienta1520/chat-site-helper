@@ -39,9 +39,15 @@ export type Database = {
         Relationships: []
       }
       curriculum_units: {
-        Row: { created_at: string; grade: number; period: number; topic: string; tools: string[]; updated_at: string }
-        Insert: { created_at?: string; grade: number; period: number; topic: string; tools?: string[]; updated_at?: string }
-        Update: { created_at?: string; grade?: number; period?: number; topic?: string; tools?: string[]; updated_at?: string }
+        Row: { created_at: string; grade: number; lesson_slots: Json; period: number; topic: string; tools: string[]; updated_at: string }
+        Insert: { created_at?: string; grade: number; lesson_slots?: Json; period: number; topic: string; tools?: string[]; updated_at?: string }
+        Update: { created_at?: string; grade?: number; lesson_slots?: Json; period?: number; topic?: string; tools?: string[]; updated_at?: string }
+        Relationships: []
+      }
+      course_period_access: {
+        Row: { closes_at: string | null; course_id: string; created_at: string; enabled: boolean; opens_at: string | null; period: number; updated_at: string; updated_by: string | null }
+        Insert: { closes_at?: string | null; course_id: string; created_at?: string; enabled?: boolean; opens_at?: string | null; period: number; updated_at?: string; updated_by?: string | null }
+        Update: { closes_at?: string | null; course_id?: string; created_at?: string; enabled?: boolean; opens_at?: string | null; period?: number; updated_at?: string; updated_by?: string | null }
         Relationships: []
       }
       attempt_events: {

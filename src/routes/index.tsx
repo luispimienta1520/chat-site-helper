@@ -13,6 +13,7 @@ import {
   FileText,
   GraduationCap,
   Layers3,
+  LockKeyhole,
   Menu,
   PanelTop,
   Rocket,
@@ -20,7 +21,7 @@ import {
   Wrench,
 } from "lucide-react";
 import mascot from "@/assets/mascot.png";
-import { getPortalOverview, type PortalActivity, type PortalCourse, type PortalUnit } from "@/lib/portal.functions";
+import { getPortalOverview, type PortalActivity, type PortalCourse, type PortalPeriodAccess, type PortalUnit } from "@/lib/portal.functions";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -67,11 +68,29 @@ const SLOT_DEFS = [
   { kind: "practice", item: 1, title: "Práctica en clase 1", icon: Code2 },
   { kind: "practice", item: 2, title: "Práctica en clase 2", icon: Code2 },
   { kind: "practice", item: 3, title: "Práctica en clase 3", icon: Code2 },
-  { kind: "work", item: 1, title: "Trabajo del periodo", icon: FileText },
   { kind: "quiz", item: 1, title: "Quiz del periodo", icon: ClipboardList },
+  { kind: "work", item: 1, title: "Trabajo final del periodo", icon: FileText },
 ] as const;
 
-const courseByGrade: Record<number, string> = { 6: "6A", 7: "7A", 8: "8A", 9: "9A", 10: "10A", 11: "11A" };
+const TOOL_INFO: Record<string, { mark: string; color: string; description: string }> = {
+  Word: { mark: "W", color: "bg-blue-700", description: "Crear y dar formato a documentos escritos." },
+  Excel: { mark: "X", color: "bg-emerald-700", description: "Organizar datos, aplicar fórmulas y crear gráficos." },
+  PowerPoint: { mark: "P", color: "bg-orange-600", description: "Diseñar presentaciones visuales." },
+  "Blocky Games": { mark: "B", color: "bg-sky-700", description: "Resolver retos de lógica con programación por bloques." },
+  Scratch: { mark: "S", color: "bg-orange-500", description: "Crear historias y videojuegos con bloques de código." },
+  "VEXcode VR": { mark: "V", color: "bg-rose-700", description: "Programar y probar robots en un entorno virtual." },
+  PSeInt: { mark: "P", color: "bg-amber-500", description: "Practicar algoritmos mediante pseudocódigo y diagramas." },
+  Wokwi: { mark: "W", color: "bg-slate-800", description: "Simular circuitos y sistemas electrónicos." },
+  "MIT App Inventor": { mark: "AI", color: "bg-lime-700", description: "Diseñar aplicaciones móviles con componentes visuales." },
+  "Microsoft Access": { mark: "A", color: "bg-red-700", description: "Organizar información en bases de datos relacionales." },
+  "Python en Thonny": { mark: "Py", color: "bg-sky-800", description: "Escribir y ejecutar programas en Python." },
+  MySQL: { mark: "My", color: "bg-blue-800", description: "Consultar y administrar bases de datos relacionales." },
+  XAMPP: { mark: "X", color: "bg-orange-700", description: "Preparar un entorno local para probar proyectos web." },
+  HTML: { mark: "5", color: "bg-orange-700", description: "Definir la estructura del contenido de una página web." },
+  CSS: { mark: "3", color: "bg-blue-700", description: "Definir colores, diseño y presentación de páginas web." },
+  "VS Code": { mark: "<>", color: "bg-sky-700", description: "Escribir y organizar el código de los proyectos." },
+  JavaScript: { mark: "JS", color: "bg-amber-500", description: "Agregar interacción y lógica a páginas web." },
+};
 
 function dateLabel(value: string | null) {
   if (!value) return "Fecha pendiente";
@@ -91,11 +110,27 @@ function activityState(activity: PortalActivity | undefined, migrationReady: boo
   return { label: "Módulo en desarrollo", tone: "amber" };
 }
 
+function isPeriodOpen(access: PortalPeriodAccess | undefined) {
+  if (!access?.enabled || !access.opens_at || !access.closes_at) return false;
+  const now = Date.now();
+  return Date.parse(access.opens_at) <= now && Date.parse(access.closes_at) >= now;
+}
+
+function periodState(access: PortalPeriodAccess | undefined) {
+  if (!access?.enabled) return "Cerrado por docente";
+  if (!access.opens_at || !access.closes_at) return "Periodo sin horario";
+  const now = Date.now();
+  if (Date.parse(access.opens_at) > now) return `Programado · abre ${dateLabel(access.opens_at)}`;
+  if (Date.parse(access.closes_at) < now) return "Periodo cerrado";
+  return `Abierto hasta ${dateLabel(access.closes_at)}`;
+}
+
 function AulaHome() {
   const getOverview = useServerFn(getPortalOverview);
   const [courses, setCourses] = useState<PortalCourse[]>([]);
   const [units, setUnits] = useState<PortalUnit[]>([]);
   const [activities, setActivities] = useState<PortalActivity[]>([]);
+  const [periodAccess, setPeriodAccess] = useState<PortalPeriodAccess[]>([]);
   const [migrationReady, setMigrationReady] = useState(false);
   const [selectedGrade, setSelectedGrade] = useState(6);
   const [selectedCourseId, setSelectedCourseId] = useState("");
@@ -105,11 +140,10 @@ function AulaHome() {
 
   useEffect(() => {
     let alive = true;
-    void getOverview().then((result) => {
+    void getOverview({ data: { courseId: null } }).then((result) => {
       if (!alive) return;
       setCourses(result.courses);
       setUnits(result.units);
-      setActivities(result.activities);
       setMigrationReady(result.migrationReady);
       const firstGrade = result.courses[0]?.grade ?? 6;
       setSelectedGrade(firstGrade);
@@ -120,11 +154,37 @@ function AulaHome() {
     return () => { alive = false; };
   }, []);
 
+  useEffect(() => {
+    if (!selectedCourseId) return;
+    let alive = true;
+    setLoading(true);
+    void getOverview({ data: { courseId: selectedCourseId } }).then((result) => {
+      if (!alive) return;
+      setUnits(result.units);
+      setActivities(result.activities);
+      setPeriodAccess(result.periodAccess);
+      setMigrationReady(result.migrationReady);
+    }).catch((error: unknown) => {
+      if (alive) setLoadError(error instanceof Error ? error.message : "No se pudo cargar el curso.");
+    }).finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [selectedCourseId]);
+
   const gradeCourses = useMemo(() => courses.filter((course) => course.grade === selectedGrade), [courses, selectedGrade]);
   const selectedCourse = courses.find((course) => course.id === selectedCourseId) ?? gradeCourses[0];
   const unit = units.find((item) => item.grade === selectedGrade && item.period === period)
     ?? CURRICULUM.find((item) => item.grade === selectedGrade && item.period === period);
   const selectedActivities = activities.filter((activity) => activity.course_id === selectedCourse?.id && activity.period === period);
+  const selectedPeriodAccess = periodAccess.find((access) => access.period === period);
+  const periodOpen = isPeriodOpen(selectedPeriodAccess);
+
+  useEffect(() => {
+    if (!periodAccess.length) return;
+    if (!isPeriodOpen(periodAccess.find((access) => access.period === period))) {
+      const firstOpen = periodAccess.find((access) => isPeriodOpen(access));
+      if (firstOpen) setPeriod(firstOpen.period);
+    }
+  }, [periodAccess, period]);
 
   function changeGrade(grade: number) {
     setSelectedGrade(grade);
@@ -209,14 +269,16 @@ function AulaHome() {
               </div>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {[1,2,3,4].map((item) => {
-                  const active = period === item;
+                  const access = periodAccess.find((row) => row.period === item);
+                  const open = isPeriodOpen(access);
+                  const active = period === item && open;
                   const color = PERIOD_COLORS[item - 1];
                   const periodUnit = units.find((row) => row.grade === selectedGrade && row.period === item) ?? CURRICULUM.find((row) => row.grade === selectedGrade && row.period === item);
-                  return <button key={item} type="button" onClick={() => setPeriod(item)} aria-pressed={active} className={`group relative min-h-[170px] overflow-hidden rounded-2xl border p-5 text-left transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/25 ${active ? "border-teal-700 bg-white shadow-[0_15px_35px_-24px_rgba(13,148,136,0.65)] ring-1 ring-teal-700" : "border-slate-200 bg-white hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-lg"}`}>
+                  return <button key={item} type="button" disabled={!open} onClick={() => setPeriod(item)} aria-pressed={active} aria-label={`Periodo ${item}: ${periodState(access)}`} className={`group relative min-h-[170px] overflow-hidden rounded-2xl border p-5 text-left transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/25 disabled:cursor-not-allowed disabled:opacity-75 ${active ? "border-teal-700 bg-white shadow-[0_15px_35px_-24px_rgba(13,148,136,0.65)] ring-1 ring-teal-700" : "border-slate-200 bg-white enabled:hover:-translate-y-0.5 enabled:hover:border-slate-300 enabled:hover:shadow-lg"}`}>
                     <div className={`absolute -right-8 -top-10 size-28 rounded-full ${color === "sky" ? "bg-sky-100" : color === "violet" ? "bg-violet-100" : color === "teal" ? "bg-teal-100" : "bg-amber-100"}`} />
-                    <div className="relative flex items-start justify-between gap-3"><span className={`font-display text-4xl font-extrabold leading-none ${active ? "text-teal-800" : "text-slate-400"}`}>0{item}</span><span className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider ${active ? "bg-teal-700 text-white" : "bg-slate-100 text-slate-500"}`}>{active ? "Seleccionado" : "Periodo"}</span></div>
+                    <div className="relative flex items-start justify-between gap-3"><span className={`font-display text-4xl font-extrabold leading-none ${active ? "text-teal-800" : "text-slate-400"}`}>0{item}</span><span className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider ${active ? "bg-teal-700 text-white" : open ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500"}`}>{active ? "Seleccionado" : open ? "Abierto" : "Cerrado"}</span></div>
                     <p className="relative mt-4 line-clamp-2 min-h-11 text-sm font-bold leading-5 text-slate-800">{periodUnit?.topic ?? "Planeación por definir"}</p>
-                    <div className="relative mt-3 flex items-center justify-between gap-2"><span className="truncate text-xs font-medium text-slate-500">{periodUnit?.tools.join(" · ") ?? "Herramientas"}</span><ArrowDownRight aria-hidden="true" className={`size-4 shrink-0 transition ${active ? "text-teal-700" : "text-slate-400 group-hover:translate-y-0.5 group-hover:translate-x-0.5"}`} /></div>
+                    <div className="relative mt-3 flex items-center justify-between gap-2"><span className="truncate text-xs font-medium text-slate-500">{open ? periodState(access) : "El docente aún no lo ha abierto"}</span><ArrowDownRight aria-hidden="true" className={`size-4 shrink-0 transition ${active ? "text-teal-700" : "text-slate-400 group-hover:translate-y-0.5 group-hover:translate-x-0.5"}`} /></div>
                   </button>;
                 })}
               </div>
@@ -224,8 +286,8 @@ function AulaHome() {
 
             <section id="actividades" aria-labelledby="activities-heading">
               <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-                <div><p className="text-xs font-extrabold uppercase tracking-[0.16em] text-teal-700">Periodo {period} · {selectedCourse?.name ?? "Selecciona tu curso"}</p><h2 id="activities-heading" className="mt-1 font-display text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">Actividades de aprendizaje</h2></div>
-                <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-slate-600 ring-1 ring-slate-200"><Layers3 aria-hidden="true" className="size-4 text-teal-700" /> 3 prácticas · 1 trabajo · 1 quiz</span>
+                <div><p className="text-xs font-extrabold uppercase tracking-[0.16em] text-teal-700">Periodo {period} · {selectedCourse?.name ?? "Selecciona tu curso"}</p><h2 id="activities-heading" className="mt-1 font-display text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">Ruta del periodo</h2></div>
+                <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-slate-600 ring-1 ring-slate-200"><Layers3 aria-hidden="true" className="size-4 text-teal-700" /> Lecciones · 3 prácticas · Quiz · Trabajo final</span>
               </div>
               <div className="mb-5 rounded-2xl border border-teal-100 bg-teal-50/70 p-4 sm:p-5">
                 <div className="flex items-start gap-3"><div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-teal-800 shadow-sm"><BookOpen aria-hidden="true" className="size-5" /></div><div><h3 className="font-display font-bold text-slate-900">{unit?.topic ?? "Planeación pendiente"}</h3><p className="mt-1 text-sm leading-6 text-slate-600">Herramientas del periodo: <strong>{unit?.tools.join(", ") ?? "por definir"}</strong></p></div></div>
@@ -234,6 +296,21 @@ function AulaHome() {
               {loadError && <div role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-800">{loadError}</div>}
               {!migrationReady && !loading && <div className="mb-4 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950"><CalendarClock aria-hidden="true" className="mt-0.5 size-5 shrink-0" /><p><strong>Estamos preparando el aula anual.</strong> Las actividades aparecerán aquí cuando el docente configure la base del periodo y las habilite para este curso.</p></div>}
               <div className="mb-4 flex gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm leading-6 text-sky-950"><CircleDashed aria-hidden="true" className="mt-0.5 size-5 shrink-0" /><p><strong>Versión en preparación:</strong> los módulos para entregar trabajos y responder los nuevos quizzes aún se están construyendo. Por ahora, esta página muestra la organización del aula; no la uses para entregar actividades ni registrar calificaciones.</p></div>
+              {!periodOpen ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center"><LockKeyhole aria-hidden="true" className="mx-auto size-8 text-slate-400" /><h3 className="mt-3 font-display text-lg font-bold">Periodo cerrado por el docente</h3><p className="mt-2 text-sm text-slate-600">Las lecciones y actividades de este periodo no están disponibles para el curso seleccionado.</p></div>
+              ) : (
+              <div className="space-y-6">
+              <section aria-labelledby="lessons-heading" className="rounded-2xl border border-indigo-100 bg-white p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-extrabold uppercase tracking-wider text-indigo-700">Primero: conceptos y recursos</p><h3 id="lessons-heading" className="mt-1 font-display text-lg font-extrabold text-slate-950">Lecciones del periodo</h3></div><span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-800">6 espacios teóricos</span></div>
+                <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {(unit?.lesson_slots?.length ? unit.lesson_slots : Array.from({ length: 6 }, (_, index) => ({ number: index + 1, title: `Lección ${index + 1}`, status: "draft" as const, content: null }))).map((lesson) => (
+                    <details key={lesson.number} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 open:bg-white">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold text-slate-800"><span>{lesson.title}</span><span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-extrabold uppercase text-slate-600">{lesson.status === "published" ? "Publicada" : "Por definir"}</span></summary>
+                      <p className="mt-2 text-sm leading-5 text-slate-600">{lesson.status === "published" && lesson.content ? lesson.content : "Espacio reservado para el tema y los recursos teóricos del docente."}</p>
+                    </details>
+                  ))}
+                </div>
+              </section>
               <div className="grid gap-3 md:grid-cols-2">
                 {SLOT_DEFS.map((slot) => {
                   const activity = selectedActivities.find((item) => item.kind === slot.kind && item.item_number === slot.item);
@@ -251,6 +328,8 @@ function AulaHome() {
                   </article>;
                 })}
               </div>
+              </div>
+              )}
             </section>
           </div>
 
@@ -265,8 +344,10 @@ function AulaHome() {
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-xl bg-sky-100 text-sky-800"><Wrench aria-hidden="true" className="size-5" /></div><h2 className="font-display font-bold text-slate-900">Herramientas del periodo</h2></div>
-              <div className="mt-4 flex flex-wrap gap-2">{(unit?.tools ?? []).map((tool) => <span key={tool} className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700">{tool}</span>)}</div>
-              <p className="mt-4 text-sm leading-6 text-slate-600">Usa las herramientas indicadas por tu docente y guarda tus archivos con un nombre claro.</p>
+              <div className="mt-4 space-y-2">{(unit?.tools ?? []).map((tool) => {
+                const info = TOOL_INFO[tool] ?? { mark: tool.slice(0,2).toUpperCase(), color: "bg-slate-700", description: "Herramienta de apoyo para las actividades del periodo." };
+                return <div key={tool} className="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3"><span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${info.color} font-display text-sm font-extrabold text-white shadow-sm`}>{info.mark}</span><div><h3 className="text-sm font-bold text-slate-900">{tool}</h3><p className="mt-0.5 text-xs leading-5 text-slate-600">{info.description}</p></div></div>;
+              })}</div>
             </section>
 
             <section className="rounded-2xl bg-[#e9f2f1] p-5">

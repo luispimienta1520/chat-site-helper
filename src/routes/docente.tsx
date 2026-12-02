@@ -44,7 +44,7 @@ type Question = {
   accessible_mode: boolean;
 };
 type ExamWindow = { id: string; grade: number; enabled: boolean; duration_minutes: number };
-type CurriculumUnit = { grade: number; period: number; topic: string; tools: string[] };
+type CurriculumUnit = { grade: number; period: number; topic: string; tools: string[]; lesson_slots?: Array<{ number: number; title: string; status: "draft" | "published"; content: string | null }> };
 type AssessmentKind = "practice" | "work" | "quiz";
 type AssessmentTemplate = {
   id: string;
@@ -68,6 +68,14 @@ type CourseAssessment = {
   opens_at: string | null;
   due_at: string | null;
   duration_minutes: number;
+};
+type CoursePeriodAccess = {
+  course_id: string;
+  period: number;
+  enabled: boolean;
+  opens_at: string | null;
+  closes_at: string | null;
+  updated_at: string;
 };
 type ActivitySubmission = {
   id: string;
@@ -222,6 +230,7 @@ function TeacherPage() {
   const [curriculum, setCurriculum] = useState<CurriculumUnit[]>([]);
   const [assessmentTemplates, setAssessmentTemplates] = useState<AssessmentTemplate[]>([]);
   const [courseAssessments, setCourseAssessments] = useState<CourseAssessment[]>([]);
+  const [coursePeriodAccess, setCoursePeriodAccess] = useState<CoursePeriodAccess[]>([]);
   const [activitySubmissions, setActivitySubmissions] = useState<ActivitySubmission[]>([]);
   const [submissionDrafts, setSubmissionDrafts] = useState<Record<string, { technical: string; teacher: string; feedback: string }>>({});
   const [attempts, setAttempts] = useState<Attempt[]>([]);
@@ -241,6 +250,7 @@ function TeacherPage() {
   const [assessmentCourseId, setAssessmentCourseId] = useState("");
   const [assessmentDraft, setAssessmentDraft] = useState<{ templateId: string; title: string; instructions: string; technicalChecksText: string } | null>(null);
   const [scheduleDrafts, setScheduleDrafts] = useState<Record<string, { opensAt: string; dueAt: string }>>({});
+  const [periodScheduleDrafts, setPeriodScheduleDrafts] = useState<Record<string, { opensAt: string; closesAt: string }>>({});
   const [selectedAttemptId, setSelectedAttemptId] = useState("");
   const [selectedAttemptIds, setSelectedAttemptIds] = useState<string[]>([]);
 
@@ -254,10 +264,11 @@ function TeacherPage() {
         .select("id,student_id,course_id,grade,started_at,deadline_at,submitted_at,exam_code,student_name,course_name,auto_submitted,score,answers,question_snapshot,courses(name)")
         .order("started_at", { ascending: false }),
       supabase.from("attempt_events").select("attempt_id,event_type,created_at").order("created_at"),
-      supabase.from("curriculum_units").select("grade,period,topic,tools").order("grade").order("period"),
+      supabase.from("curriculum_units").select("grade,period,topic,tools,lesson_slots").order("grade").order("period"),
       supabase.from("assessment_templates").select("*").order("grade").order("period").order("kind").order("item_number"),
       supabase.from("course_assessments").select("*").order("course_id"),
       supabase.from("assessment_submissions").select("*").order("received_at", { ascending: false }),
+      supabase.from("course_period_access").select("*").order("course_id").order("period"),
     ]);
     const failed = results.find((result) => result.error);
     if (failed?.error) throw failed.error;
@@ -271,6 +282,7 @@ function TeacherPage() {
     setAssessmentTemplates((results[6].data ?? []) as AssessmentTemplate[]);
     setCourseAssessments((results[7].data ?? []) as CourseAssessment[]);
     setActivitySubmissions((results[8].data ?? []) as ActivitySubmission[]);
+    setCoursePeriodAccess((results[9].data ?? []) as CoursePeriodAccess[]);
   }
 
   useEffect(() => {
@@ -484,6 +496,56 @@ function TeacherPage() {
     };
   }
 
+  function periodScheduleDraft(courseId: string, period: number, control: CoursePeriodAccess | undefined) {
+    const key = `${courseId}-${period}`;
+    return periodScheduleDrafts[key] ?? {
+      opensAt: toDateTimeLocal(control?.opens_at),
+      closesAt: toDateTimeLocal(control?.closes_at),
+    };
+  }
+
+  async function saveCoursePeriodSchedule(courseId: string, period: number, control: CoursePeriodAccess | undefined) {
+    const key = `${courseId}-${period}`;
+    const schedule = periodScheduleDraft(courseId, period, control);
+    if (!schedule.opensAt || !schedule.closesAt || new Date(schedule.closesAt) <= new Date(schedule.opensAt)) {
+      setMessage("Selecciona una fecha y hora de inicio y otra de cierre posterior para el periodo.");
+      return;
+    }
+    const { error } = await supabase.from("course_period_access").update({
+      opens_at: new Date(schedule.opensAt).toISOString(),
+      closes_at: new Date(schedule.closesAt).toISOString(),
+    }).eq("course_id", courseId).eq("period", period);
+    if (error) setMessage(error.message);
+    else {
+      setMessage("Horario del periodo guardado en hora local de Colombia.");
+      await refresh();
+    }
+  }
+
+  async function toggleCoursePeriod(control: CoursePeriodAccess | undefined, courseId: string, period: number) {
+    if (!control) {
+      setMessage("No existe el control para este periodo. Actualiza la base de datos.");
+      return;
+    }
+    if (!control.enabled) {
+      const schedule = periodScheduleDraft(courseId, period, control);
+      if (!schedule.opensAt || !schedule.closesAt || new Date(schedule.closesAt) <= new Date(schedule.opensAt)) {
+        setMessage("Guarda primero un horario de apertura y cierre válido para el periodo.");
+        return;
+      }
+    } else if (!window.confirm("Se cerrará el periodo para nuevos accesos y se deshabilitarán sus actividades. Las entregas e intentos existentes se conservarán para revisión. ¿Continuar?")) {
+      return;
+    }
+    const { error } = await supabase.from("course_period_access").update({ enabled: !control.enabled }).eq("course_id", courseId).eq("period", period);
+    if (error) setMessage(error.message);
+    else {
+      setMessage(control.enabled
+        ? "Periodo cerrado. Las entregas se conservaron; puedes seguir calificándolas."
+        : "Periodo habilitado. Cada lección y actividad debe abrirse por separado.");
+      await refresh();
+    }
+  }
+
   async function saveAssessmentSchedule(item: CourseAssessment) {
     const schedule = scheduleDraft(item);
     if (!schedule.opensAt || !schedule.dueAt || new Date(schedule.dueAt) <= new Date(schedule.opensAt)) {
@@ -637,7 +699,14 @@ function TeacherPage() {
     : null;
   const currentAssessmentTemplates = currentAssessmentCourse
     ? assessmentTemplates.filter((template) => template.grade === currentAssessmentCourse.grade && template.period === assessmentPeriod)
+      .sort((a, b) => {
+        const rank: Record<AssessmentKind, number> = { practice: 0, quiz: 1, work: 2 };
+        return rank[a.kind] - rank[b.kind] || a.item_number - b.item_number;
+      })
     : [];
+  const currentCoursePeriodAccess = currentAssessmentCourse
+    ? coursePeriodAccess.find((access) => access.course_id === currentAssessmentCourse.id && access.period === assessmentPeriod)
+    : undefined;
 
   function exportResults() {
     const rows: unknown[][] = [["Estudiante", "Curso", "Grado", "Código de examen", "Nota / 10", "Inicio", "Entrega", "Duración (segundos)", "Salidas de pestaña", "Salidas de pantalla completa", "Entrega automática"]];
