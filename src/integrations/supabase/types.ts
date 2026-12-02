@@ -14,42 +14,6 @@ export type Database = {
   }
   public: {
     Tables: {
-      assessment_audit_log: {
-        Row: { actor_id: string | null; course_assessment_id: string | null; created_at: string; details: Json; event_type: string; id: string; submission_id: string | null }
-        Insert: { actor_id?: string | null; course_assessment_id?: string | null; created_at?: string; details?: Json; event_type: string; id?: string; submission_id?: string | null }
-        Update: { actor_id?: string | null; course_assessment_id?: string | null; created_at?: string; details?: Json; event_type?: string; id?: string; submission_id?: string | null }
-        Relationships: []
-      }
-      assessment_submissions: {
-        Row: { content_type: string; course_assessment_id: string; created_at: string; declared_student_name: string; file_name: string; file_path: string; file_size_bytes: number; final_score: number | null; graded_at: string | null; graded_by: string | null; identity_verified: boolean; identity_verified_at: string | null; identity_verified_by: string | null; id: string; normalized_student_name: string; punctuality_cap: number; receipt_ref: string; received_at: string; teacher_feedback: string | null; teacher_score: number | null; technical_report: Json; technical_score: number | null; technical_status: string }
-        Insert: { content_type: string; course_assessment_id: string; created_at?: string; declared_student_name: string; file_name: string; file_path: string; file_size_bytes: number; final_score?: number | null; graded_at?: string | null; graded_by?: string | null; identity_verified?: boolean; identity_verified_at?: string | null; identity_verified_by?: string | null; id?: string; normalized_student_name: string; punctuality_cap?: number; receipt_ref?: string; received_at?: string; teacher_feedback?: string | null; teacher_score?: number | null; technical_report?: Json; technical_score?: number | null; technical_status?: string }
-        Update: { content_type?: string; course_assessment_id?: string; created_at?: string; declared_student_name?: string; file_name?: string; file_path?: string; file_size_bytes?: number; final_score?: number | null; graded_at?: string | null; graded_by?: string | null; identity_verified?: boolean; identity_verified_at?: string | null; identity_verified_by?: string | null; id?: string; normalized_student_name?: string; punctuality_cap?: number; receipt_ref?: string; received_at?: string; teacher_feedback?: string | null; teacher_score?: number | null; technical_report?: Json; technical_score?: number | null; technical_status?: string }
-        Relationships: []
-      }
-      assessment_templates: {
-        Row: { allowed_extensions: string[]; content_ready: boolean; created_at: string; grade: number; id: string; in_class_only: boolean; instructions: string | null; item_number: number; kind: Database["public"]["Enums"]["assessment_kind"]; max_file_size_bytes: number; period: number; technical_checks: Json; title: string; updated_at: string }
-        Insert: { allowed_extensions?: string[]; content_ready?: boolean; created_at?: string; grade: number; id?: string; in_class_only?: boolean; instructions?: string | null; item_number?: number; kind: Database["public"]["Enums"]["assessment_kind"]; max_file_size_bytes?: number; period: number; technical_checks?: Json; title: string; updated_at?: string }
-        Update: { allowed_extensions?: string[]; content_ready?: boolean; created_at?: string; grade?: number; id?: string; in_class_only?: boolean; instructions?: string | null; item_number?: number; kind?: Database["public"]["Enums"]["assessment_kind"]; max_file_size_bytes?: number; period?: number; technical_checks?: Json; title?: string; updated_at?: string }
-        Relationships: []
-      }
-      course_assessments: {
-        Row: { course_id: string; created_at: string; due_at: string | null; duration_minutes: number; enabled: boolean; id: string; opens_at: string | null; template_id: string; updated_at: string }
-        Insert: { course_id: string; created_at?: string; due_at?: string | null; duration_minutes?: number; enabled?: boolean; id?: string; opens_at?: string | null; template_id: string; updated_at?: string }
-        Update: { course_id?: string; created_at?: string; due_at?: string | null; duration_minutes?: number; enabled?: boolean; id?: string; opens_at?: string | null; template_id?: string; updated_at?: string }
-        Relationships: []
-      }
-      curriculum_units: {
-        Row: { created_at: string; grade: number; lesson_slots: Json; period: number; topic: string; tools: string[]; updated_at: string }
-        Insert: { created_at?: string; grade: number; lesson_slots?: Json; period: number; topic: string; tools?: string[]; updated_at?: string }
-        Update: { created_at?: string; grade?: number; lesson_slots?: Json; period?: number; topic?: string; tools?: string[]; updated_at?: string }
-        Relationships: []
-      }
-      course_period_access: {
-        Row: { closes_at: string | null; course_id: string; created_at: string; enabled: boolean; opens_at: string | null; period: number; updated_at: string; updated_by: string | null }
-        Insert: { closes_at?: string | null; course_id: string; created_at?: string; enabled?: boolean; opens_at?: string | null; period: number; updated_at?: string; updated_by?: string | null }
-        Update: { closes_at?: string | null; course_id?: string; created_at?: string; enabled?: boolean; opens_at?: string | null; period?: number; updated_at?: string; updated_by?: string | null }
-        Relationships: []
-      }
       attempt_events: {
         Row: {
           attempt_id: string
@@ -57,6 +21,7 @@ export type Database = {
           event_type: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           attempt_id: string
           created_at?: string
@@ -81,66 +46,61 @@ export type Database = {
       }
       attempts: {
         Row: {
-          answers: Json
+          accessible_mode: boolean
+          answers: NonNullable<Json>
           auto_submitted: boolean
           course_id: string
           course_name: string | null
           created_at: string
           deadline_at: string
           exam_code: string | null
-          accessible_mode: boolean
           grade: number
           id: string
-          period: number | null
-          course_assessment_id: string | null
-          question_snapshot: Json
+          question_snapshot: NonNullable<Json>
           reopened: boolean
-          session_id: string | null
           score: number | null
+          session_id: string | null
           started_at: string
           student_id: string | null
           student_name: string | null
           submitted_at: string | null
         }
+        ComputedFields: never
         Insert: {
-          answers?: Json
+          accessible_mode?: boolean
+          answers?: NonNullable<Json>
           auto_submitted?: boolean
           course_id: string
           course_name?: string | null
           created_at?: string
           deadline_at: string
           exam_code?: string | null
-          accessible_mode?: boolean
           grade: number
           id?: string
-          period?: number | null
-          course_assessment_id?: string | null
-          question_snapshot?: Json
+          question_snapshot?: NonNullable<Json>
           reopened?: boolean
-          session_id?: string | null
           score?: number | null
+          session_id?: string | null
           started_at?: string
           student_id?: string | null
           student_name?: string | null
           submitted_at?: string | null
         }
         Update: {
-          answers?: Json
+          accessible_mode?: boolean
+          answers?: NonNullable<Json>
           auto_submitted?: boolean
           course_id?: string
           course_name?: string | null
           created_at?: string
           deadline_at?: string
           exam_code?: string | null
-          accessible_mode?: boolean
           grade?: number
           id?: string
-          period?: number | null
-          course_assessment_id?: string | null
-          question_snapshot?: Json
+          question_snapshot?: NonNullable<Json>
           reopened?: boolean
-          session_id?: string | null
           score?: number | null
+          session_id?: string | null
           started_at?: string
           student_id?: string | null
           student_name?: string | null
@@ -169,6 +129,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           grade: number
           id?: string
@@ -181,6 +142,30 @@ export type Database = {
         }
         Relationships: []
       }
+      exam_code_counters: {
+        Row: {
+          course_id: string
+          next_value: number
+        }
+        ComputedFields: never
+        Insert: {
+          course_id: string
+          next_value?: number
+        }
+        Update: {
+          course_id?: string
+          next_value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "exam_code_counters_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: true
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       exam_windows: {
         Row: {
           duration_minutes: number
@@ -188,6 +173,7 @@ export type Database = {
           grade: number
           id: string
         }
+        ComputedFields: never
         Insert: {
           duration_minutes?: number
           enabled?: boolean
@@ -213,12 +199,11 @@ export type Database = {
           image_url: string | null
           needs_review: boolean
           options: Json | null
-          period: number | null
           prompt: string
-          topic: string | null
           status: Database["public"]["Enums"]["question_status"]
           type: Database["public"]["Enums"]["question_type"]
         }
+        ComputedFields: never
         Insert: {
           accessible_mode?: boolean
           correct_answer?: string | null
@@ -229,9 +214,7 @@ export type Database = {
           image_url?: string | null
           needs_review?: boolean
           options?: Json | null
-          period?: number | null
           prompt: string
-          topic?: string | null
           status?: Database["public"]["Enums"]["question_status"]
           type: Database["public"]["Enums"]["question_type"]
         }
@@ -245,9 +228,7 @@ export type Database = {
           image_url?: string | null
           needs_review?: boolean
           options?: Json | null
-          period?: number | null
           prompt?: string
-          topic?: string | null
           status?: Database["public"]["Enums"]["question_status"]
           type?: Database["public"]["Enums"]["question_type"]
         }
@@ -257,31 +238,29 @@ export type Database = {
         Row: {
           access_code: string
           active: boolean
-          accessible_mode: boolean
           course_id: string
           created_at: string
-          full_name: string
           exam_code: string | null
+          full_name: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           access_code: string
           active?: boolean
-          accessible_mode?: boolean
           course_id: string
           created_at?: string
-          full_name: string
           exam_code?: string | null
+          full_name: string
           id?: string
         }
         Update: {
           access_code?: string
           active?: boolean
-          accessible_mode?: boolean
           course_id?: string
           created_at?: string
-          full_name?: string
           exam_code?: string | null
+          full_name?: string
           id?: string
         }
         Relationships: [
@@ -300,6 +279,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -324,14 +304,10 @@ export type Database = {
         }
         Returns: boolean
       }
-      next_course_exam_code: {
-        Args: { course_uuid: string }
-        Returns: string
-      }
+      next_course_exam_code: { Args: { course_uuid: string }; Returns: string }
     }
     Enums: {
       app_role: "teacher"
-      assessment_kind: "practice" | "work" | "quiz"
       question_status: "draft" | "approved"
       question_type: "multiple" | "complete" | "open" | "image" | "true_false"
     }
