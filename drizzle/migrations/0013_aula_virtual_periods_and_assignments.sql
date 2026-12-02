@@ -103,9 +103,9 @@ CREATE TABLE IF NOT EXISTS public.assessment_submissions (
   teacher_feedback text,
   identity_verified boolean NOT NULL DEFAULT false,
   identity_verified_at timestamptz,
-  identity_verified_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  identity_verified_by uuid,
   graded_at timestamptz,
-  graded_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  graded_by uuid,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS public.assessment_audit_log (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   course_assessment_id uuid REFERENCES public.course_assessments(id) ON DELETE RESTRICT,
   submission_id uuid REFERENCES public.assessment_submissions(id) ON DELETE RESTRICT,
-  actor_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  actor_id uuid,
   event_type text NOT NULL,
   details jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
@@ -143,7 +143,7 @@ CREATE INDEX IF NOT EXISTS assessment_submissions_name_idx
 -- grade/period and one course-specific control for each existing class.
 INSERT INTO public.assessment_templates (grade, period, kind, item_number, title)
 SELECT unit.grade, unit.period, 'practice'::public.assessment_kind, item_number,
-       'Práctica ' || item_number
+       'Actividad ' || item_number
 FROM public.curriculum_units AS unit
 CROSS JOIN generate_series(1,3) AS item_number
 ON CONFLICT (grade, period, kind, item_number) DO NOTHING;
@@ -399,21 +399,7 @@ CREATE POLICY "Teachers read assessment audit log" ON public.assessment_audit_lo
 
 -- All student-facing access will go through server functions; students never
 -- receive direct table read/update/delete grants or access to private files.
-INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-VALUES (
-  'aula-entregas', 'aula-entregas', false, 15728640,
-  ARRAY[
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    'application/vnd.ms-access', 'application/x-msaccess',
-    'application/pdf', 'image/jpeg', 'image/png'
-  ]
-)
-ON CONFLICT (id) DO UPDATE SET
-  public = false,
-  file_size_limit = EXCLUDED.file_size_limit,
-  allowed_mime_types = EXCLUDED.allowed_mime_types;
+-- El espacio privado de archivos se crea con la herramienta nativa de almacenamiento.
 
 CREATE POLICY "Teachers read Aula Virtual submissions" ON storage.objects
   FOR SELECT TO authenticated

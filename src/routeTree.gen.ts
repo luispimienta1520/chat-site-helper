@@ -11,10 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/auth'
-import { Route as ExamenRouteImport } from './routes/examen'
-import { Route as ResultadoRouteImport } from './routes/resultado'
 import { Route as DocenteRouteImport } from './routes/docente'
+import { Route as ExamenRouteImport } from './routes/examen'
 import { Route as QuizRouteImport } from './routes/quiz'
+import { Route as ResultadoRouteImport } from './routes/resultado'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -26,19 +26,14 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ExamenRoute = ExamenRouteImport.update({
-  id: '/examen',
-  path: '/examen',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ResultadoRoute = ResultadoRouteImport.update({
-  id: '/resultado',
-  path: '/resultado',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const DocenteRoute = DocenteRouteImport.update({
   id: '/docente',
   path: '/docente',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExamenRoute = ExamenRouteImport.update({
+  id: '/examen',
+  path: '/examen',
   getParentRoute: () => rootRouteImport,
 } as any)
 const QuizRoute = QuizRouteImport.update({
@@ -46,47 +41,53 @@ const QuizRoute = QuizRouteImport.update({
   path: '/quiz',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResultadoRoute = ResultadoRouteImport.update({
+  id: '/resultado',
+  path: '/resultado',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
-  '/examen': typeof ExamenRoute
-  '/resultado': typeof ResultadoRoute
   '/docente': typeof DocenteRoute
+  '/examen': typeof ExamenRoute
   '/quiz': typeof QuizRoute
+  '/resultado': typeof ResultadoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
-  '/examen': typeof ExamenRoute
-  '/resultado': typeof ResultadoRoute
   '/docente': typeof DocenteRoute
+  '/examen': typeof ExamenRoute
   '/quiz': typeof QuizRoute
+  '/resultado': typeof ResultadoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
-  '/examen': typeof ExamenRoute
-  '/resultado': typeof ResultadoRoute
   '/docente': typeof DocenteRoute
+  '/examen': typeof ExamenRoute
   '/quiz': typeof QuizRoute
+  '/resultado': typeof ResultadoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth' | '/examen' | '/resultado' | '/docente' | '/quiz'
+  fullPaths: '/' | '/auth' | '/docente' | '/examen' | '/quiz' | '/resultado'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth' | '/examen' | '/resultado' | '/docente' | '/quiz'
-  id: '__root__' | '/' | '/auth' | '/examen' | '/resultado' | '/docente' | '/quiz'
+  to: '/' | '/auth' | '/docente' | '/examen' | '/quiz' | '/resultado'
+  id:
+    '__root__' | '/' | '/auth' | '/docente' | '/examen' | '/quiz' | '/resultado'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRoute
-  ExamenRoute: typeof ExamenRoute
-  ResultadoRoute: typeof ResultadoRoute
   DocenteRoute: typeof DocenteRoute
+  ExamenRoute: typeof ExamenRoute
   QuizRoute: typeof QuizRoute
+  ResultadoRoute: typeof ResultadoRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -105,25 +106,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/examen': {
-      id: '/examen'
-      path: '/examen'
-      fullPath: '/examen'
-      preLoaderRoute: typeof ExamenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/resultado': {
-      id: '/resultado'
-      path: '/resultado'
-      fullPath: '/resultado'
-      preLoaderRoute: typeof ResultadoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/docente': {
       id: '/docente'
       path: '/docente'
       fullPath: '/docente'
       preLoaderRoute: typeof DocenteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/examen': {
+      id: '/examen'
+      path: '/examen'
+      fullPath: '/examen'
+      preLoaderRoute: typeof ExamenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/quiz': {
@@ -133,16 +127,23 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof QuizRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/resultado': {
+      id: '/resultado'
+      path: '/resultado'
+      fullPath: '/resultado'
+      preLoaderRoute: typeof ResultadoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRoute,
-  ExamenRoute: ExamenRoute,
-  ResultadoRoute: ResultadoRoute,
   DocenteRoute: DocenteRoute,
+  ExamenRoute: ExamenRoute,
   QuizRoute: QuizRoute,
+  ResultadoRoute: ResultadoRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

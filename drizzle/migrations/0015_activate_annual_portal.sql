@@ -1,0 +1,2 @@
+COMMENT ON TABLE public.curriculum_units IS 'Planeación anual por grado y periodo, con seis espacios de lecciones provisionales.';
+COMMENT ON TABLE public.course_period_access IS 'Acceso y calendario independiente para cada curso y periodo.';

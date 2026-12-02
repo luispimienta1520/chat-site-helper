@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS public.course_period_access (
   closes_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  updated_by uuid,
   PRIMARY KEY (course_id, period),
   CHECK ((opens_at IS NULL AND closes_at IS NULL) OR (opens_at IS NOT NULL AND closes_at IS NOT NULL AND closes_at > opens_at))
 );

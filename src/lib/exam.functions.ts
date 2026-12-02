@@ -435,7 +435,7 @@ export const getResult = createServerFn({ method: "POST" })
       .limit(1)
       .single();
     if (!attempt) throw new Error("Aún no tienes un examen entregado.");
-    const snapshot = attempt.question_snapshot as SnapshotQuestion[];
+    const snapshot = attempt.question_snapshot as unknown as SnapshotQuestion[];
     const answers = (attempt.answers as AnswerMap) ?? {};
     const { data: events } = await supabaseAdmin
       .from("attempt_events")

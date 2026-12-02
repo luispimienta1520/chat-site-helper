@@ -65,9 +65,9 @@ const CURRICULUM: PortalUnit[] = [
 
 const PERIOD_COLORS = ["sky", "violet", "teal", "amber"] as const;
 const SLOT_DEFS = [
-  { kind: "practice", item: 1, title: "Práctica en clase 1", icon: Code2 },
-  { kind: "practice", item: 2, title: "Práctica en clase 2", icon: Code2 },
-  { kind: "practice", item: 3, title: "Práctica en clase 3", icon: Code2 },
+  { kind: "practice", item: 1, title: "Actividad 1", icon: Code2 },
+  { kind: "practice", item: 2, title: "Actividad 2", icon: Code2 },
+  { kind: "practice", item: 3, title: "Actividad 3", icon: Code2 },
   { kind: "quiz", item: 1, title: "Quiz del periodo", icon: ClipboardList },
   { kind: "work", item: 1, title: "Trabajo final del periodo", icon: FileText },
 ] as const;
@@ -318,7 +318,7 @@ function AulaHome() {
                   const Icon = slot.icon;
                   const lateEnd = activity?.due_at ? new Date(Date.parse(activity.due_at) + 48 * 60 * 60 * 1000).toISOString() : null;
                   return <article key={`${slot.kind}-${slot.item}`} className={`flex min-h-[190px] flex-col rounded-2xl border bg-white p-5 transition ${activity ? "border-amber-200 shadow-[0_10px_30px_-25px_rgba(245,158,11,0.25)]" : "border-slate-200"}`}>
-                    <div className="flex items-start justify-between gap-3"><div className="flex items-start gap-3"><div className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${activity ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-500"}`}><Icon aria-hidden="true" className="size-5" /></div><div><p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">{slot.kind === "practice" ? `Práctica ${slot.item}` : slot.kind === "work" ? "Entrega" : "Evaluación"}</p><h3 className="mt-0.5 font-display text-base font-bold text-slate-900">{activity?.title ?? slot.title}</h3></div></div><span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${state.tone === "teal" ? "bg-emerald-100 text-emerald-800" : state.tone === "sky" ? "bg-sky-100 text-sky-800" : state.tone === "amber" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}`}><span className={`size-1.5 rounded-full ${state.tone === "teal" ? "bg-emerald-600" : state.tone === "sky" ? "bg-sky-600" : state.tone === "amber" ? "bg-amber-600" : "bg-slate-400"}`} />{state.label}</span></div>
+                    <div className="flex items-start justify-between gap-3"><div className="flex items-start gap-3"><div className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${activity ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-500"}`}><Icon aria-hidden="true" className="size-5" /></div><div><p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">{slot.kind === "practice" ? `Actividad ${slot.item}` : slot.kind === "work" ? "Entrega final" : "Evaluación"}</p><h3 className="mt-0.5 font-display text-base font-bold text-slate-900">{activity?.title ?? slot.title}</h3></div></div><span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${state.tone === "teal" ? "bg-emerald-100 text-emerald-800" : state.tone === "sky" ? "bg-sky-100 text-sky-800" : state.tone === "amber" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}`}><span className={`size-1.5 rounded-full ${state.tone === "teal" ? "bg-emerald-600" : state.tone === "sky" ? "bg-sky-600" : state.tone === "amber" ? "bg-amber-600" : "bg-slate-400"}`} />{state.label}</span></div>
                     <p className="mt-4 line-clamp-2 text-sm leading-6 text-slate-600">{activity?.instructions ?? (slot.kind === "practice" ? "Espacio para una práctica que se desarrollará en clase." : slot.kind === "work" ? "El docente anunciará el trabajo y sus instrucciones aquí." : "El quiz aparecerá aquí cuando el docente lo programe.")}</p>
                     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
                       <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500"><CalendarClock aria-hidden="true" className="size-4" />{activity?.due_at ? `Cierra ${dateLabel(activity.due_at)}` : "Fecha por anunciar"}</p>
@@ -337,7 +337,7 @@ function AulaHome() {
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center gap-3"><div className="flex size-11 items-center justify-center rounded-xl bg-amber-100 text-amber-800"><Rocket aria-hidden="true" className="size-5" /></div><div><h2 className="font-display font-bold text-slate-900">¿Qué encontrarás aquí?</h2><p className="text-xs font-semibold text-slate-500">Organización de cada periodo</p></div></div>
               <ul className="mt-5 space-y-3 text-sm font-medium text-slate-700">
-                {["Tres prácticas para desarrollar en clase", "Un trabajo con sus indicaciones y fecha", "Un quiz de los temas del periodo"].map((item) => <li className="flex items-start gap-2.5" key={item}><span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-teal-100 text-teal-800"><CircleDashed aria-hidden="true" className="size-3.5" /></span>{item}</li>)}
+                {["Seis lecciones o temas del periodo", "Actividades 1, 2 y 3 para desarrollar en clase", "Un quiz y un trabajo final con sus fechas"].map((item) => <li className="flex items-start gap-2.5" key={item}><span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-teal-100 text-teal-800"><CircleDashed aria-hidden="true" className="size-3.5" /></span>{item}</li>)}
               </ul>
               <p className="mt-4 text-xs leading-5 text-slate-500">Las actividades aparecerán cuando el docente las configure para tu curso.</p>
             </section>

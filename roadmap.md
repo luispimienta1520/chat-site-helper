@@ -1,12 +1,18 @@
-# Quiz de Programación 4º Periodo — Roadmap
+# Portal de Programación — Tareas
 
-- [x] Activar Lovable Cloud
-- [ ] Esquema de base de datos (cursos, estudiantes, preguntas, intentos, eventos, roles) + RLS + GRANTs
-- [ ] Habilitar auth por correo (docente) y códigos individuales (estudiantes)
-- [ ] Banco de preguntas: 20 por grado (6,7,8,9,10,11) con tipos mezclados, estado borrador/aprobada
-- [ ] Flujo del estudiante: ingreso con código, examen 30 min (tiempo del servidor), entrega única, registro de cambios de pestaña
-- [ ] Resultados: nota, revisión de solo lectura, explicaciones
-- [ ] Panel docente: revisar/editar preguntas, habilitar exámenes, ver resultados, filtrar, exportar CSV, reabrir intentos
-- [ ] Diseño: español, responsive, accesible, logo lápiz, lectura en voz alta
-- [ ] Metadata de rutas (títulos/og en español)
-- [ ] Verificación end-to-end y publicación
+## Verificación de lo existente
+- [ ] Revisar compilación, rutas, acceso docente, banco de preguntas y flujo del estudiante
+- [ ] Corregir los errores encontrados sin romper lo que ya funciona
+
+## Nuevos ajustes solicitados
+- [ ] Ordenar cada periodo: Lecciones del periodo, Actividad 1, Actividad 2, Actividad 3, Quiz y Trabajo final
+- [ ] Crear seis lecciones provisionales por periodo, preparadas para programar su contenido después
+- [ ] Mostrar cada herramienta con logo, nombre y una descripción breve de su utilidad
+- [ ] Programar fecha y hora de inicio y cierre de cada actividad, quiz y trabajo final
+- [ ] Completar el panel docente para configurar actividades y habilitar o deshabilitar periodos, actividades y quizzes
+- [ ] Ingreso estudiantil con curso y nombre; después de entrar, mostrar únicamente ese curso y sus periodos habilitados
+- [ ] Verificar el acceso docente existente sin exponer sus credenciales
+
+## Cierre
+- [ ] Probar el flujo docente y estudiante de principio a fin
+- [ ] Revisar metadatos, compilación y publicación

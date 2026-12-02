@@ -136,6 +136,7 @@ const QUESTION_TYPES: { value: QuestionType; label: string }[] = [
 ];
 const TABS = [
   ["aula", "Aula Virtual"],
+  ["estudiantes", "Estudiantes"],
   ["entregas", "Entregas y notas"],
   ["resultados", "Resultados"],
   ["preguntas", "Preguntas"],
@@ -222,7 +223,7 @@ function TeacherPage() {
   const [authorized, setAuthorized] = useState(false);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
-  const [tab, setTab] = useState<(typeof TABS)[number][0] | "estudiantes">("aula");
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("aula");
   const [courses, setCourses] = useState<Course[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -527,16 +528,19 @@ function TeacherPage() {
       setMessage("No existe el control para este periodo. Actualiza la base de datos.");
       return;
     }
+    const schedule = periodScheduleDraft(courseId, period, control);
     if (!control.enabled) {
-      const schedule = periodScheduleDraft(courseId, period, control);
       if (!schedule.opensAt || !schedule.closesAt || new Date(schedule.closesAt) <= new Date(schedule.opensAt)) {
-        setMessage("Guarda primero un horario de apertura y cierre válido para el periodo.");
+        setMessage("Selecciona primero una apertura y un cierre válido para el periodo.");
         return;
       }
     } else if (!window.confirm("Se cerrará el periodo para nuevos accesos y se deshabilitarán sus actividades. Las entregas e intentos existentes se conservarán para revisión. ¿Continuar?")) {
       return;
     }
-    const { error } = await supabase.from("course_period_access").update({ enabled: !control.enabled }).eq("course_id", courseId).eq("period", period);
+    const update = control.enabled
+      ? { enabled: false }
+      : { enabled: true, opens_at: new Date(schedule.opensAt).toISOString(), closes_at: new Date(schedule.closesAt).toISOString() };
+    const { error } = await supabase.from("course_period_access").update(update).eq("course_id", courseId).eq("period", period);
     if (error) setMessage(error.message);
     else {
       setMessage(control.enabled
@@ -707,6 +711,9 @@ function TeacherPage() {
   const currentCoursePeriodAccess = currentAssessmentCourse
     ? coursePeriodAccess.find((access) => access.course_id === currentAssessmentCourse.id && access.period === assessmentPeriod)
     : undefined;
+  const currentPeriodSchedule = currentAssessmentCourse
+    ? periodScheduleDraft(currentAssessmentCourse.id, assessmentPeriod, currentCoursePeriodAccess)
+    : { opensAt: "", closesAt: "" };
 
   function exportResults() {
     const rows: unknown[][] = [["Estudiante", "Curso", "Grado", "Código de examen", "Nota / 10", "Inicio", "Entrega", "Duración (segundos)", "Salidas de pestaña", "Salidas de pantalla completa", "Entrega automática"]];
@@ -757,7 +764,7 @@ function TeacherPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={refresh}>Actualizar</Button>
-            <Button variant="outline" onClick={() => navigate({ to: "/" })}>Ver página del quiz</Button>
+            <Button variant="outline" onClick={() => navigate({ to: "/" })}>Ver aula virtual</Button>
             <Button variant="outline" onClick={signOut}>Cerrar sesión</Button>
           </div>
         </header>
@@ -770,7 +777,7 @@ function TeacherPage() {
         )}
 
         <nav className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label="Secciones del panel docente">
-          {TABS.filter(([value]) => value !== "estudiantes").map(([value, label]) => (
+          {TABS.map(([value, label]) => (
             <Button key={value} role="tab" aria-selected={tab === value} variant={tab === value ? "default" : "outline"} onClick={() => setTab(value)}>
               {label}
             </Button>
@@ -798,6 +805,39 @@ function TeacherPage() {
               </CardContent>
             </Card>
 
+            {currentAssessmentCourse && (
+              <Card>
+                <CardHeader>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <CardTitle>Calendario y acceso al periodo {assessmentPeriod}</CardTitle>
+                      <CardDescription>El estudiante solo verá este periodo cuando esté habilitado y la hora actual esté dentro del calendario.</CardDescription>
+                    </div>
+                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${currentCoursePeriodAccess?.enabled ? "bg-success text-success-foreground" : "bg-muted"}`}>
+                      {currentCoursePeriodAccess?.enabled ? "Periodo habilitado" : "Periodo cerrado"}
+                    </span>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <label className="grid gap-1 text-sm font-medium">Fecha y hora de inicio
+                      <Input type="datetime-local" value={currentPeriodSchedule.opensAt} onChange={(event) => setPeriodScheduleDrafts((current) => ({ ...current, [`${currentAssessmentCourse.id}-${assessmentPeriod}`]: { ...currentPeriodSchedule, opensAt: event.target.value } }))} />
+                    </label>
+                    <label className="grid gap-1 text-sm font-medium">Fecha y hora de cierre
+                      <Input type="datetime-local" value={currentPeriodSchedule.closesAt} onChange={(event) => setPeriodScheduleDrafts((current) => ({ ...current, [`${currentAssessmentCourse.id}-${assessmentPeriod}`]: { ...currentPeriodSchedule, closesAt: event.target.value } }))} />
+                    </label>
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">Hora local de Colombia. Al cerrar el periodo se deshabilitan también sus actividades y quizzes, sin borrar entregas ni resultados.</p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button variant="outline" onClick={() => void saveCoursePeriodSchedule(currentAssessmentCourse.id, assessmentPeriod, currentCoursePeriodAccess)}>Guardar calendario del periodo</Button>
+                    <Button variant={currentCoursePeriodAccess?.enabled ? "outline" : "default"} disabled={!currentCoursePeriodAccess} onClick={() => void toggleCoursePeriod(currentCoursePeriodAccess, currentAssessmentCourse.id, assessmentPeriod)}>
+                      {currentCoursePeriodAccess?.enabled ? "Deshabilitar periodo" : "Habilitar periodo"}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
             {currentAssessmentCourse && currentCurriculumUnit && (
               <Card>
                 <CardHeader>
@@ -810,7 +850,7 @@ function TeacherPage() {
                     const schedule = courseItem ? scheduleDraft(courseItem) : { opensAt: "", dueAt: "" };
                     const readyQuizQuestions = questions.filter((question) => question.grade === template.grade && question.period === template.period && question.status === "approved").length;
                     const configured = template.content_ready && (template.kind !== "quiz" || readyQuizQuestions >= 20);
-                    const kindLabel = template.kind === "practice" ? `Práctica ${template.item_number}` : template.kind === "work" ? "Trabajo del periodo" : "Quiz del periodo";
+                    const kindLabel = template.kind === "practice" ? `Actividad ${template.item_number}` : template.kind === "work" ? "Trabajo final del periodo" : "Quiz del periodo";
                     return (
                       <article key={template.id} className="rounded-2xl border bg-card p-4 shadow-sm">
                         <div className="flex flex-wrap items-start justify-between gap-3">
