@@ -11,6 +11,11 @@ export const Route = createFileRoute("/docente")({
   head: () => ({
     meta: [
       { title: "Panel docente — Mi Aula Virtual de Programación" },
+      { name: "description", content: "Gestiona las lecciones, actividades, calendarios y resultados de Mi Aula Virtual de Programación." },
+      { property: "og:title", content: "Panel docente — Mi Aula Virtual de Programación" },
+      { property: "og:description", content: "Planeación y seguimiento de los cursos de Programación y Tecnología." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -845,6 +850,19 @@ function TeacherPage() {
                   <CardDescription>{currentCurriculumUnit.topic} · Herramientas: {currentCurriculumUnit.tools.join(", ")}</CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4 lg:grid-cols-2">
+                  {!!currentCurriculumUnit.lesson_slots?.length && (
+                    <section className="lg:col-span-2" aria-labelledby="teacher-lessons-heading">
+                      <h3 id="teacher-lessons-heading" className="mb-3 text-lg font-bold">Lecciones del periodo</h3>
+                      <ol className="space-y-2">
+                        {currentCurriculumUnit.lesson_slots.map((lesson) => (
+                          <li key={lesson.number} className="flex items-start justify-between gap-3 border-b py-2">
+                            <span className="min-w-0 text-sm font-medium">{lesson.title}</span>
+                            <span className="shrink-0 text-xs text-muted-foreground">{lesson.status === "published" ? "Publicada" : "Contenido pendiente"}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </section>
+                  )}
                   {currentAssessmentTemplates.map((template) => {
                     const courseItem = courseAssessments.find((item) => item.template_id === template.id && item.course_id === currentAssessmentCourse.id);
                     const schedule = courseItem ? scheduleDraft(courseItem) : { opensAt: "", dueAt: "" };

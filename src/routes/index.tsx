@@ -31,6 +31,7 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "Mi Aula Virtual de Programación" },
       { property: "og:description", content: "Aprende, practica y crea en cada periodo escolar." },
       { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: AulaHome,
@@ -301,7 +302,7 @@ function AulaHome() {
               ) : (
               <div className="space-y-6">
               <section aria-labelledby="lessons-heading" className="rounded-2xl border border-indigo-100 bg-white p-4 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-extrabold uppercase tracking-wider text-indigo-700">Primero: conceptos y recursos</p><h3 id="lessons-heading" className="mt-1 font-display text-lg font-extrabold text-slate-950">Lecciones del periodo</h3></div><span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-800">6 espacios teóricos</span></div>
+                <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-extrabold uppercase tracking-wider text-indigo-700">Primero: conceptos y recursos</p><h3 id="lessons-heading" className="mt-1 font-display text-lg font-extrabold text-slate-950">Lecciones del periodo</h3></div><span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-800">{unit?.lesson_slots?.length || 6} espacios teóricos</span></div>
                 <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                   {(unit?.lesson_slots?.length ? unit.lesson_slots : Array.from({ length: 6 }, (_, index) => ({ number: index + 1, title: `Lección ${index + 1}`, status: "draft" as const, content: null }))).map((lesson) => (
                     <details key={lesson.number} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 open:bg-white">
