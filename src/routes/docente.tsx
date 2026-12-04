@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import mascot from "@/assets/mascot.png";
+import { GradeQuizzes } from "@/components/grade-quizzes";
 
 export const Route = createFileRoute("/docente")({
   head: () => ({
@@ -48,7 +49,6 @@ type Question = {
   needs_review: boolean;
   accessible_mode: boolean;
 };
-type ExamWindow = { id: string; grade: number; enabled: boolean; duration_minutes: number };
 type CurriculumUnit = { grade: number; period: number; topic: string; tools: string[]; lesson_slots?: Array<{ number: number; title: string; status: "draft" | "published"; content: string | null }> };
 type AssessmentKind = "practice" | "work" | "quiz";
 type AssessmentTemplate = {
@@ -145,7 +145,7 @@ const TABS = [
   ["entregas", "Entregas y notas"],
   ["resultados", "Resultados"],
   ["preguntas", "Preguntas"],
-  ["examenes", "Quiz piloto anterior"],
+  ["examenes", "Quizzes por periodo"],
 ] as const;
 
 const blankQuestion = (grade = 6, period = 1): QuestionDraft => ({
@@ -232,7 +232,6 @@ function TeacherPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
-  const [windows, setWindows] = useState<ExamWindow[]>([]);
   const [curriculum, setCurriculum] = useState<CurriculumUnit[]>([]);
   const [assessmentTemplates, setAssessmentTemplates] = useState<AssessmentTemplate[]>([]);
   const [courseAssessments, setCourseAssessments] = useState<CourseAssessment[]>([]);
@@ -264,7 +263,6 @@ function TeacherPage() {
     const results = await Promise.all([
       supabase.from("courses").select("id,name,grade").order("grade").order("name"),
       supabase.from("questions").select("*").order("grade").order("created_at", { ascending: false }),
-      supabase.from("exam_windows").select("*").order("grade"),
       supabase
         .from("attempts")
         .select("id,student_id,course_id,grade,started_at,deadline_at,submitted_at,exam_code,student_name,course_name,auto_submitted,score,answers,question_snapshot,courses(name)")
@@ -281,14 +279,13 @@ function TeacherPage() {
     setCourses((results[0].data ?? []) as Course[]);
     setStudents([]);
     setQuestions((results[1].data ?? []) as Question[]);
-    setWindows((results[2].data ?? []) as ExamWindow[]);
-    setAttempts((results[3].data ?? []) as Attempt[]);
-    setEvents((results[4].data ?? []) as AttemptEvent[]);
-    setCurriculum((results[5].data ?? []) as CurriculumUnit[]);
-    setAssessmentTemplates((results[6].data ?? []) as AssessmentTemplate[]);
-    setCourseAssessments((results[7].data ?? []) as CourseAssessment[]);
-    setActivitySubmissions((results[8].data ?? []) as ActivitySubmission[]);
-    setCoursePeriodAccess((results[9].data ?? []) as CoursePeriodAccess[]);
+    setAttempts((results[2].data ?? []) as Attempt[]);
+    setEvents((results[3].data ?? []) as AttemptEvent[]);
+    setCurriculum((results[4].data ?? []) as CurriculumUnit[]);
+    setAssessmentTemplates((results[5].data ?? []) as AssessmentTemplate[]);
+    setCourseAssessments((results[6].data ?? []) as CourseAssessment[]);
+    setActivitySubmissions((results[7].data ?? []) as ActivitySubmission[]);
+    setCoursePeriodAccess((results[8].data ?? []) as CoursePeriodAccess[]);
   }
 
   useEffect(() => {
@@ -481,18 +478,6 @@ function TeacherPage() {
     const { error } = await supabase.from("questions").update({ status }).eq("id", question.id);
     if (error) setMessage(error.message);
     else await refresh();
-  }
-
-  async function setExamEnabled(window: ExamWindow) {
-    const { error } = await supabase
-      .from("exam_windows")
-      .update({ enabled: !window.enabled, duration_minutes: 30 })
-      .eq("id", window.id);
-    if (error) setMessage(error.message);
-    else {
-      setMessage(`Examen de ${window.grade}º ${!window.enabled ? "habilitado" : "cerrado"}. Duración máxima: 30 minutos.`);
-      await refresh();
-    }
   }
 
   function scheduleDraft(item: CourseAssessment) {
@@ -895,11 +880,15 @@ function TeacherPage() {
                         <div className="mt-4 flex flex-wrap gap-2">
                           {courseItem && <Button variant="outline" onClick={() => void saveAssessmentSchedule(courseItem)}>Guardar horario</Button>}
                           <Button variant="outline" onClick={() => setAssessmentDraft({ templateId: template.id, title: template.title, instructions: template.instructions ?? "", technicalChecksText: (template.technical_checks ?? []).join("\n") })}>Configurar contenido</Button>
-                          <Button
-                            variant={courseItem?.enabled ? "outline" : "default"}
-                            disabled={!courseItem || (!courseItem.enabled && (!configured || !courseItem.opens_at || !courseItem.due_at))}
-                            onClick={() => courseItem && void toggleCourseAssessment(template, courseItem)}
-                          >{courseItem?.enabled ? "Deshabilitar" : "Habilitar"}</Button>
+                          {template.kind === "quiz" ? (
+                            <Button variant="outline" onClick={() => setTab("examenes")}>Gestionar quiz de todo el grado</Button>
+                          ) : (
+                            <Button
+                              variant={courseItem?.enabled ? "outline" : "default"}
+                              disabled={!courseItem || (!courseItem.enabled && (!configured || !courseItem.opens_at || !courseItem.due_at))}
+                              onClick={() => courseItem && void toggleCourseAssessment(template, courseItem)}
+                            >{courseItem?.enabled ? "Deshabilitar" : "Habilitar"}</Button>
+                          )}
                         </div>
 
                         {assessmentDraft?.templateId === template.id && (
@@ -1166,18 +1155,15 @@ function TeacherPage() {
         )}
 
         {tab === "examenes" && (
-          <section className="space-y-4">
-            <Card><CardHeader><CardTitle>Habilitar exámenes por grado</CardTitle><CardDescription>Cada estudiante dispone de un intento. El temporizador se valida desde el servidor y nunca supera los 30 minutos.</CardDescription></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {GRADES.map((grade) => {
-                const window = windows.find((item) => item.grade === grade);
-                const count = (type: QuestionType, accessible = false) => questions.filter((question) => question.grade === grade && question.type === type && question.status === "approved" && question.accessible_mode === accessible).length;
-                const regularCounts = [count("multiple"), count("complete"), count("true_false"), count("image")];
-                const accessibleCounts = [count("multiple", true), count("image", true)];
-                const ready = regularCounts.every((value) => value >= 5) && (grade === 9 || accessibleCounts.every((value) => value >= 5));
-                return <article key={grade} className="rounded-xl border bg-card p-4"><div className="flex items-center justify-between"><h2 className="text-xl font-bold">Grado {grade}º</h2><span className={`rounded-full px-3 py-1 text-xs font-semibold ${window?.enabled ? "bg-success text-success-foreground" : "bg-muted"}`}>{window?.enabled ? "Abierto" : "Cerrado"}</span></div><p className="mt-1 text-sm text-muted-foreground">Unidad {grade === 11 ? "4: Bases de datos relacionales" : grade === 9 || grade === 10 ? "4: Aplicaciones móviles" : grade === 8 ? "4: Algoritmos y programación visual" : "4: Videojuegos con Scratch"}</p><p className="mt-3 text-sm">Examen regular aprobado (selección / completar / V-F / diagramas): {regularCounts.join(" / ")} (5 por tipo)</p>{grade !== 9 && <p className="text-sm">Formato visual corto aprobado (selección / diagramas): {accessibleCounts.join(" / ")} (5 por tipo)</p>}<p className="text-sm">Duración: 30 minutos</p><Button className="mt-4 w-full" variant={window?.enabled ? "outline" : "default"} disabled={!window || (!window.enabled && !ready)} onClick={() => window && setExamEnabled(window)}>{window?.enabled ? "Cerrar examen" : ready ? "Habilitar examen" : "Faltan preguntas aprobadas"}</Button></article>;
-              })}
-            </CardContent></Card>
-          </section>
+          <GradeQuizzes courses={courses} templates={assessmentTemplates} assessments={courseAssessments} onMessage={setMessage} onRefresh={refresh} onConfigure={(grade, period) => {
+            const course = courses.find((item) => item.grade === grade);
+            const template = assessmentTemplates.find((item) => item.grade === grade && item.period === period && item.kind === "quiz");
+            if (!course || !template) return;
+            setAssessmentCourseId(course.id);
+            setAssessmentPeriod(period);
+            setAssessmentDraft({ templateId: template.id, title: template.title, instructions: template.instructions ?? "", technicalChecksText: "" });
+            setTab("aula");
+          }} />
         )}
       </div>
     </main>

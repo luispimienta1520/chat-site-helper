@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Grade-wide quiz controls update the existing course assessment rows in a single request, scoped by grade and period; this preserves shared classroom scheduling and avoids a parallel legacy exam configuration.
