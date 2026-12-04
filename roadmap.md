@@ -5,6 +5,8 @@
 - [ ] Corregir los errores encontrados sin romper lo que ya funciona
 
 ## Nuevos ajustes solicitados
+- [ ] Crear contenido de las lecciones con definiciones cortas, ejemplos y un video educativo de YouTube según el tema
+- [ ] Sustituir el lápiz del cuadro de inicio por una composición de referencias de Scratch, Python y pseudocódigo
 - [x] Reemplazar «Quiz piloto anterior» por cuatro quizzes por grado y periodo, con habilitación conjunta para todos los cursos del grado; calendario verificado con sesión docente y contenido pendiente
 - [x] Actualizar el primer periodo de sexto con cinco lecciones de archivos, Word, Excel, PowerPoint y recursos digitales, y los títulos de sus prácticas, quiz y trabajo final
 - [ ] Ordenar cada periodo: Lecciones del periodo, Actividad 1, Actividad 2, Actividad 3, Quiz y Trabajo final

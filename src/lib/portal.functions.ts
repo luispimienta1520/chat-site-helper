@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { PortalLesson } from "@/lib/lesson-types";
 
 export type PortalCourse = { id: string; name: string; grade: number };
-export type PortalUnit = { grade: number; period: number; topic: string; tools: string[]; lesson_slots?: Array<{ number: number; title: string; status: "draft" | "published"; content: string | null }> };
+export type PortalUnit = { grade: number; period: number; topic: string; tools: string[]; lesson_slots?: PortalLesson[] };
 export type PortalPeriodAccess = { course_id: string; period: number; enabled: boolean; opens_at: string | null; closes_at: string | null };
 export type PortalActivity = {
   id: string;

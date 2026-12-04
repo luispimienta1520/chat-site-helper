@@ -7,6 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import mascot from "@/assets/mascot.png";
 import { GradeQuizzes } from "@/components/grade-quizzes";
+import { LessonDetails } from "@/components/lesson-details";
+import type { PortalLesson } from "@/lib/lesson-types";
 
 export const Route = createFileRoute("/docente")({
   head: () => ({
@@ -49,7 +51,7 @@ type Question = {
   needs_review: boolean;
   accessible_mode: boolean;
 };
-type CurriculumUnit = { grade: number; period: number; topic: string; tools: string[]; lesson_slots?: Array<{ number: number; title: string; status: "draft" | "published"; content: string | null }> };
+type CurriculumUnit = { grade: number; period: number; topic: string; tools: string[]; lesson_slots?: PortalLesson[] };
 type AssessmentKind = "practice" | "work" | "quiz";
 type AssessmentTemplate = {
   id: string;
@@ -840,9 +842,14 @@ function TeacherPage() {
                       <h3 id="teacher-lessons-heading" className="mb-3 text-lg font-bold">Lecciones del periodo</h3>
                       <ol className="space-y-2">
                         {currentCurriculumUnit.lesson_slots.map((lesson) => (
-                          <li key={lesson.number} className="flex items-start justify-between gap-3 border-b py-2">
-                            <span className="min-w-0 text-sm font-medium">{lesson.title}</span>
-                            <span className="shrink-0 text-xs text-muted-foreground">{lesson.status === "published" ? "Publicada" : "Contenido pendiente"}</span>
+                          <li key={lesson.number} className="border-b py-2">
+                            <details>
+                              <summary className="flex cursor-pointer list-none items-start justify-between gap-3">
+                                <span className="min-w-0 text-sm font-medium">{lesson.title}</span>
+                                <span className="shrink-0 text-xs text-muted-foreground">{lesson.status === "published" ? "Publicada" : "Contenido pendiente"}</span>
+                              </summary>
+                              <LessonDetails lesson={lesson} />
+                            </details>
                           </li>
                         ))}
                       </ol>

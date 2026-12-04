@@ -21,6 +21,8 @@ import {
   Wrench,
 } from "lucide-react";
 import mascot from "@/assets/mascot.png";
+import { LessonDetails } from "@/components/lesson-details";
+import { ProgrammingLogos } from "@/components/programming-logos";
 import { getPortalOverview, type PortalActivity, type PortalCourse, type PortalPeriodAccess, type PortalUnit } from "@/lib/portal.functions";
 
 export const Route = createFileRoute("/")({
@@ -233,7 +235,7 @@ function AulaHome() {
           <div aria-hidden="true" className="absolute -right-24 -top-32 -z-10 size-[430px] rounded-full border border-white/10 bg-teal-500/10" />
           <div aria-hidden="true" className="absolute right-[16%] top-[18%] -z-10 size-44 rounded-full border border-amber-300/20" />
           <div aria-hidden="true" className="absolute bottom-0 right-0 -z-10 h-40 w-1/2 bg-gradient-to-t from-teal-900/40 to-transparent" />
-          <div className="grid items-center gap-8 lg:grid-cols-[1fr_250px]">
+          <div className="grid items-center gap-8 lg:grid-cols-[1fr_290px]">
             <div className="max-w-3xl">
               <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-teal-200/20 bg-white/10 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.13em] text-teal-100"><GraduationCap aria-hidden="true" className="size-4" /> Tu espacio para aprender creando</div>
               <h1 className="max-w-3xl font-display text-3xl font-extrabold leading-[1.12] tracking-tight sm:text-4xl lg:text-[3.25rem]">Mi Aula Virtual <span className="text-amber-300">de Programación</span></h1>
@@ -243,7 +245,7 @@ function AulaHome() {
                 <a href="#selector-curso" className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-white/25 bg-white/5 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/25"><GraduationCap aria-hidden="true" className="size-4" /> Ver mi curso</a>
               </div>
             </div>
-            <div className="hidden justify-center lg:flex"><div className="relative flex size-52 items-center justify-center rounded-[2.5rem] border border-white/15 bg-white/10 p-5 shadow-[0_20px_45px_-20px_rgba(0,0,0,0.5)]"><div className="absolute inset-3 rounded-[2rem] border border-dashed border-amber-200/25" /><img src={mascot} alt="Mascota lápiz de Mi Aula Virtual" className="relative h-40 w-40 object-contain drop-shadow-xl" /></div></div>
+            <ProgrammingLogos />
           </div>
         </section>
 
@@ -306,8 +308,8 @@ function AulaHome() {
                 <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                   {(unit?.lesson_slots?.length ? unit.lesson_slots : Array.from({ length: 6 }, (_, index) => ({ number: index + 1, title: `Lección ${index + 1}`, status: "draft" as const, content: null }))).map((lesson) => (
                     <details key={lesson.number} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 open:bg-white">
-                      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold text-slate-800"><span>{lesson.title}</span><span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-extrabold uppercase text-slate-600">{lesson.status === "published" ? "Publicada" : "Por definir"}</span></summary>
-                      <p className="mt-2 text-sm leading-5 text-slate-600">{lesson.status === "published" && lesson.content ? lesson.content : "Espacio reservado para el tema y los recursos teóricos del docente."}</p>
+                      <summary className="flex cursor-pointer list-none items-start justify-between gap-3 font-semibold text-slate-800"><span>{lesson.title}</span><span className="shrink-0 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-extrabold uppercase text-slate-600">{lesson.status === "published" ? "Disponible" : "Por definir"}</span></summary>
+                      <LessonDetails lesson={lesson} />
                     </details>
                   ))}
                 </div>
