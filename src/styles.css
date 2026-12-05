@@ -41,6 +41,7 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-space-canvas: var(--space-canvas);
   --font-display: "Lexend", system-ui, sans-serif;
   --font-body: "Atkinson Hyperlegible", system-ui, sans-serif;
 }
@@ -75,6 +76,15 @@
   --chart-3: oklch(0.6 0.13 155);
   --chart-4: oklch(0.55 0.2 25);
   --chart-5: oklch(0.65 0.1 280);
+  --space-canvas: oklch(0.98 0.006 200);
+}
+
+.learning-spaces {
+  --background: var(--space-canvas);
+}
+
+.learning-spaces h1, .learning-spaces h2, .learning-spaces h3, .learning-spaces h4 {
+  letter-spacing: 0;
 }
 
 @layer base {

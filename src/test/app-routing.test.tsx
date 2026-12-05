@@ -14,4 +14,16 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it.each([
+    ["/bachillerato", "/bachillerato"],
+    ["/primaria", "/primaria/"],
+    ["/primaria/preescolar", "/primaria/$nivel"],
+    ["/primaria/grado-5", "/primaria/$nivel"],
+    ["/tecnico", "/tecnico/"],
+    ["/tecnico/python", "/tecnico/$curso"],
+  ])("keeps %s in its own educational space", (path, routeId) => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes(path).at(-1)?.routeId).toBe(routeId);
+  });
 });

@@ -11,10 +11,17 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as BachilleratoRouteImport } from './routes/bachillerato'
 import { Route as DocenteRouteImport } from './routes/docente'
 import { Route as ExamenRouteImport } from './routes/examen'
+import { Route as PrimariaRouteImport } from './routes/primaria'
 import { Route as QuizRouteImport } from './routes/quiz'
 import { Route as ResultadoRouteImport } from './routes/resultado'
+import { Route as TecnicoRouteImport } from './routes/tecnico'
+import { Route as PrimariaIndexRouteImport } from './routes/primaria.index'
+import { Route as PrimariaNivelRouteImport } from './routes/primaria.$nivel'
+import { Route as TecnicoIndexRouteImport } from './routes/tecnico.index'
+import { Route as TecnicoCursoRouteImport } from './routes/tecnico.$curso'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -24,6 +31,11 @@ const IndexRoute = IndexRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BachilleratoRoute = BachilleratoRouteImport.update({
+  id: '/bachillerato',
+  path: '/bachillerato',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocenteRoute = DocenteRouteImport.update({
@@ -36,6 +48,11 @@ const ExamenRoute = ExamenRouteImport.update({
   path: '/examen',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrimariaRoute = PrimariaRouteImport.update({
+  id: '/primaria',
+  path: '/primaria',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const QuizRoute = QuizRouteImport.update({
   id: '/quiz',
   path: '/quiz',
@@ -46,48 +63,132 @@ const ResultadoRoute = ResultadoRouteImport.update({
   path: '/resultado',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TecnicoRoute = TecnicoRouteImport.update({
+  id: '/tecnico',
+  path: '/tecnico',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrimariaIndexRoute = PrimariaIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => PrimariaRoute,
+} as any)
+const PrimariaNivelRoute = PrimariaNivelRouteImport.update({
+  id: '/$nivel',
+  path: '/$nivel',
+  getParentRoute: () => PrimariaRoute,
+} as any)
+const TecnicoIndexRoute = TecnicoIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => TecnicoRoute,
+} as any)
+const TecnicoCursoRoute = TecnicoCursoRouteImport.update({
+  id: '/$curso',
+  path: '/$curso',
+  getParentRoute: () => TecnicoRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/bachillerato': typeof BachilleratoRoute
   '/docente': typeof DocenteRoute
   '/examen': typeof ExamenRoute
+  '/primaria': typeof PrimariaRouteWithChildren
   '/quiz': typeof QuizRoute
   '/resultado': typeof ResultadoRoute
+  '/tecnico': typeof TecnicoRouteWithChildren
+  '/primaria/$nivel': typeof PrimariaNivelRoute
+  '/tecnico/$curso': typeof TecnicoCursoRoute
+  '/primaria/': typeof PrimariaIndexRoute
+  '/tecnico/': typeof TecnicoIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/bachillerato': typeof BachilleratoRoute
   '/docente': typeof DocenteRoute
   '/examen': typeof ExamenRoute
   '/quiz': typeof QuizRoute
   '/resultado': typeof ResultadoRoute
+  '/primaria/$nivel': typeof PrimariaNivelRoute
+  '/tecnico/$curso': typeof TecnicoCursoRoute
+  '/primaria': typeof PrimariaIndexRoute
+  '/tecnico': typeof TecnicoIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/bachillerato': typeof BachilleratoRoute
   '/docente': typeof DocenteRoute
   '/examen': typeof ExamenRoute
+  '/primaria': typeof PrimariaRouteWithChildren
   '/quiz': typeof QuizRoute
   '/resultado': typeof ResultadoRoute
+  '/tecnico': typeof TecnicoRouteWithChildren
+  '/primaria/$nivel': typeof PrimariaNivelRoute
+  '/tecnico/$curso': typeof TecnicoCursoRoute
+  '/primaria/': typeof PrimariaIndexRoute
+  '/tecnico/': typeof TecnicoIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth' | '/docente' | '/examen' | '/quiz' | '/resultado'
+  fullPaths:
+    | '/'
+    | '/auth'
+    | '/bachillerato'
+    | '/docente'
+    | '/examen'
+    | '/primaria'
+    | '/quiz'
+    | '/resultado'
+    | '/tecnico'
+    | '/primaria/$nivel'
+    | '/tecnico/$curso'
+    | '/primaria/'
+    | '/tecnico/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth' | '/docente' | '/examen' | '/quiz' | '/resultado'
+  to:
+    | '/'
+    | '/auth'
+    | '/bachillerato'
+    | '/docente'
+    | '/examen'
+    | '/quiz'
+    | '/resultado'
+    | '/primaria/$nivel'
+    | '/tecnico/$curso'
+    | '/primaria'
+    | '/tecnico'
   id:
-    '__root__' | '/' | '/auth' | '/docente' | '/examen' | '/quiz' | '/resultado'
+    | '__root__'
+    | '/'
+    | '/auth'
+    | '/bachillerato'
+    | '/docente'
+    | '/examen'
+    | '/primaria'
+    | '/quiz'
+    | '/resultado'
+    | '/tecnico'
+    | '/primaria/$nivel'
+    | '/tecnico/$curso'
+    | '/primaria/'
+    | '/tecnico/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRoute
+  BachilleratoRoute: typeof BachilleratoRoute
   DocenteRoute: typeof DocenteRoute
   ExamenRoute: typeof ExamenRoute
+  PrimariaRoute: typeof PrimariaRouteWithChildren
   QuizRoute: typeof QuizRoute
   ResultadoRoute: typeof ResultadoRoute
+  TecnicoRoute: typeof TecnicoRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -106,6 +207,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/bachillerato': {
+      id: '/bachillerato'
+      path: '/bachillerato'
+      fullPath: '/bachillerato'
+      preLoaderRoute: typeof BachilleratoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/docente': {
       id: '/docente'
       path: '/docente'
@@ -118,6 +226,13 @@ declare module '@tanstack/react-router' {
       path: '/examen'
       fullPath: '/examen'
       preLoaderRoute: typeof ExamenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/primaria': {
+      id: '/primaria'
+      path: '/primaria'
+      fullPath: '/primaria'
+      preLoaderRoute: typeof PrimariaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/quiz': {
@@ -134,16 +249,81 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResultadoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tecnico': {
+      id: '/tecnico'
+      path: '/tecnico'
+      fullPath: '/tecnico'
+      preLoaderRoute: typeof TecnicoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/primaria/': {
+      id: '/primaria/'
+      path: '/'
+      fullPath: '/primaria/'
+      preLoaderRoute: typeof PrimariaIndexRouteImport
+      parentRoute: typeof PrimariaRoute
+    }
+    '/primaria/$nivel': {
+      id: '/primaria/$nivel'
+      path: '/$nivel'
+      fullPath: '/primaria/$nivel'
+      preLoaderRoute: typeof PrimariaNivelRouteImport
+      parentRoute: typeof PrimariaRoute
+    }
+    '/tecnico/': {
+      id: '/tecnico/'
+      path: '/'
+      fullPath: '/tecnico/'
+      preLoaderRoute: typeof TecnicoIndexRouteImport
+      parentRoute: typeof TecnicoRoute
+    }
+    '/tecnico/$curso': {
+      id: '/tecnico/$curso'
+      path: '/$curso'
+      fullPath: '/tecnico/$curso'
+      preLoaderRoute: typeof TecnicoCursoRouteImport
+      parentRoute: typeof TecnicoRoute
+    }
   }
 }
+
+interface PrimariaRouteChildren {
+  PrimariaNivelRoute: typeof PrimariaNivelRoute
+  PrimariaIndexRoute: typeof PrimariaIndexRoute
+}
+
+const PrimariaRouteChildren: PrimariaRouteChildren = {
+  PrimariaNivelRoute: PrimariaNivelRoute,
+  PrimariaIndexRoute: PrimariaIndexRoute,
+}
+
+const PrimariaRouteWithChildren = PrimariaRoute._addFileChildren(
+  PrimariaRouteChildren,
+)
+
+interface TecnicoRouteChildren {
+  TecnicoCursoRoute: typeof TecnicoCursoRoute
+  TecnicoIndexRoute: typeof TecnicoIndexRoute
+}
+
+const TecnicoRouteChildren: TecnicoRouteChildren = {
+  TecnicoCursoRoute: TecnicoCursoRoute,
+  TecnicoIndexRoute: TecnicoIndexRoute,
+}
+
+const TecnicoRouteWithChildren =
+  TecnicoRoute._addFileChildren(TecnicoRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRoute,
+  BachilleratoRoute: BachilleratoRoute,
   DocenteRoute: DocenteRoute,
   ExamenRoute: ExamenRoute,
+  PrimariaRoute: PrimariaRouteWithChildren,
   QuizRoute: QuizRoute,
   ResultadoRoute: ResultadoRoute,
+  TecnicoRoute: TecnicoRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

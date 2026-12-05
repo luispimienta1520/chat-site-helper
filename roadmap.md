@@ -20,3 +20,8 @@
 ## Cierre
 - [ ] Probar el flujo docente y estudiante de principio a fin
 - [ ] Revisar metadatos, compilación y publicación
+
+## Ampliación de espacios educativos
+- [ ] Crear inicio con Preescolar y básica primaria, Bachillerato y Formación técnica
+- [ ] Conservar el bachillerato existente y separar los nuevos cursos sin inventar contenidos
+- [ ] Verificar navegación y presentación en computador y celular
