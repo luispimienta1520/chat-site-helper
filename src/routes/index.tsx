@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import mascot from "@/assets/mascot.png";
 import { LessonDetails } from "@/components/lesson-details";
-import { ProgrammingLogos } from "@/components/programming-logos";
 import { getPortalOverview, type PortalActivity, type PortalCourse, type PortalPeriodAccess, type PortalUnit } from "@/lib/portal.functions";
 
 export const Route = createFileRoute("/")({
@@ -235,7 +234,7 @@ function AulaHome() {
           <div aria-hidden="true" className="absolute -right-24 -top-32 -z-10 size-[430px] rounded-full border border-white/10 bg-teal-500/10" />
           <div aria-hidden="true" className="absolute right-[16%] top-[18%] -z-10 size-44 rounded-full border border-amber-300/20" />
           <div aria-hidden="true" className="absolute bottom-0 right-0 -z-10 h-40 w-1/2 bg-gradient-to-t from-teal-900/40 to-transparent" />
-          <div className="grid items-center gap-8 lg:grid-cols-[1fr_290px]">
+          <div className="grid items-center gap-8 lg:grid-cols-[1fr_250px]">
             <div className="max-w-3xl">
               <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-teal-200/20 bg-white/10 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.13em] text-teal-100"><GraduationCap aria-hidden="true" className="size-4" /> Tu espacio para aprender creando</div>
               <h1 className="max-w-3xl font-display text-3xl font-extrabold leading-[1.12] tracking-tight sm:text-4xl lg:text-[3.25rem]">Mi Aula Virtual <span className="text-amber-300">de Programación</span></h1>
@@ -245,7 +244,7 @@ function AulaHome() {
                 <a href="#selector-curso" className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-white/25 bg-white/5 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/25"><GraduationCap aria-hidden="true" className="size-4" /> Ver mi curso</a>
               </div>
             </div>
-            <ProgrammingLogos />
+            <div className="hidden justify-center lg:flex"><div className="relative flex size-52 items-center justify-center rounded-[2.5rem] border border-primary-foreground/15 bg-primary-foreground/10 p-5 shadow-xl"><div className="absolute inset-3 rounded-[2rem] border border-dashed border-accent/25" /><img src={mascot} alt="Mascota lápiz de Mi Aula Virtual" className="relative h-40 w-40 object-contain drop-shadow-xl" /></div></div>
           </div>
         </section>
 
