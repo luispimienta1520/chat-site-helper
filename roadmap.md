@@ -22,6 +22,6 @@
 - [ ] Revisar metadatos, compilación y publicación
 
 ## Ampliación de espacios educativos
-- [ ] Crear inicio con Preescolar y básica primaria, Bachillerato y Formación técnica
-- [ ] Conservar el bachillerato existente y separar los nuevos cursos sin inventar contenidos
-- [ ] Verificar navegación y presentación en computador y celular
+- [x] Crear inicio con Preescolar y básica primaria, Bachillerato y Formación técnica
+- [x] Conservar el bachillerato existente y separar los nuevos cursos sin inventar contenidos
+- [x] Verificar navegación y presentación en computador y celular; 12 pruebas aprobadas y recorrido por niveles y cursos sin errores de pantalla
