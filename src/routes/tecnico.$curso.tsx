@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { BackToSpace, LearningShell, PendingCurriculum } from "@/components/learning-shell";
+import { BackToSpace, LearningShell } from "@/components/learning-shell";
+import { SpaceHero, CurriculumStatus, CourseLogo } from "@/components/space-visuals";
 import { technicalCourses, spaceHead } from "@/lib/learning-spaces";
 export const Route = createFileRoute("/tecnico/$curso")({
   loader: ({ params }) => {
@@ -12,5 +13,5 @@ export const Route = createFileRoute("/tecnico/$curso")({
 });
 function TechnicalCourse() {
   const course = Route.useLoaderData();
-  return <LearningShell><BackToSpace technical /><p className="text-sm font-bold uppercase text-primary">Formación técnica · Sistemas y programación</p><h1 className="mt-3 font-display text-3xl font-extrabold">{course.name}</h1><p className="mt-4 max-w-2xl text-muted-foreground">{course.description}</p><p className="mt-5 font-mono font-bold text-primary">{course.tools.join(" · ")}</p><PendingCurriculum title={course.name} /></LearningShell>;
+  return <LearningShell><BackToSpace technical /><SpaceHero technical title={course.name} description={course.description} /><section className="mt-8 border-b border-border pb-6"><h2 className="font-display text-lg font-bold">Herramientas del curso</h2><div className="mt-4 flex flex-wrap gap-6">{course.tools.map((tool) => <div key={tool} className="flex items-center gap-2"><CourseLogo name={tool} /><span className="text-sm font-semibold">{tool}</span></div>)}</div></section><CurriculumStatus title={course.name} /></LearningShell>;
 }

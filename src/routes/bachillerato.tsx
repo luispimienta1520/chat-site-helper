@@ -20,6 +20,8 @@ import {
   Sparkles,
   Wrench,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Home } from "lucide-react";
 import mascot from "@/assets/mascot.png";
 import { LessonDetails } from "@/components/lesson-details";
 import { getPortalOverview, type PortalActivity, type PortalCourse, type PortalPeriodAccess, type PortalUnit } from "@/lib/portal.functions";
@@ -213,7 +215,7 @@ function AulaHome() {
             <details className="relative md:hidden">
               <summary aria-label="Abrir menú" className="flex size-11 cursor-pointer list-none items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/25"><Menu aria-hidden="true" className="size-5" /></summary>
               <nav aria-label="Navegación móvil" className="absolute right-0 top-14 z-40 grid w-56 gap-1 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
-                <a className="rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" href="#inicio">Inicio</a>
+                <Button asChild variant="ghost"><Link to="/"><Home />Volver al inicio</Link></Button>
                 <a className="rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" href="#selector-curso">Elegir curso</a>
                 <a className="rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" href="#periodos">Periodos</a>
                 <a className="rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" href="#actividades">Actividades</a>
@@ -225,6 +227,7 @@ function AulaHome() {
       </header>
 
       <main id="inicio" className="mx-auto max-w-[1440px] px-4 pb-16 pt-6 sm:px-7 sm:pt-9 lg:px-10">
+        <Button asChild variant="outline" className="mb-5"><Link to="/"><Home />Volver al inicio</Link></Button>
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-500"><span className="flex size-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700"><Sparkles aria-hidden="true" className="size-4" /></span> Programación y Tecnología <span className="text-slate-300">/</span> Aula anual</div>
           <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800"><span className="size-2 rounded-full bg-emerald-500" /> Periodo académico · 1–4</div>

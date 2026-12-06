@@ -13,3 +13,5 @@
 - Keep structured lesson resources in curriculum unit lesson slots and render them through the shared LessonDetails component so student and teacher views show the same definitions, example, and video.
 
 - Keep the educational spaces in separate routes; the existing secondary-school portal lives at /bachillerato, while new catalogs must not reuse its course records or expose its calendars.
+
+- Share presentation-only space hero, catalog imagery and tool marks through space-visuals; keep academic data and access controls outside visual components to preserve classroom behavior during restyling.

@@ -25,3 +25,8 @@
 - [x] Crear inicio con Preescolar y básica primaria, Bachillerato y Formación técnica
 - [x] Conservar el bachillerato existente y separar los nuevos cursos sin inventar contenidos
 - [x] Verificar navegación y presentación en computador y celular; 12 pruebas aprobadas y recorrido por niveles y cursos sin errores de pantalla
+
+## Presentación visual de las secciones
+- [ ] Coordinar las recomendaciones del diseñador y del programador
+- [ ] Enriquecer inicio, primaria y formación técnica con la presentación de Bachillerato como referencia, sin alterar contenidos
+- [ ] Añadir un regreso explícito al inicio en cada sección y comprobarlo en computador y celular
