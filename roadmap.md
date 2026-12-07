@@ -27,6 +27,6 @@
 - [x] Verificar navegación y presentación en computador y celular; 12 pruebas aprobadas y recorrido por niveles y cursos sin errores de pantalla
 
 ## Presentación visual de las secciones
-- [ ] Coordinar las recomendaciones del diseñador y del programador
-- [ ] Enriquecer inicio, primaria y formación técnica con la presentación de Bachillerato como referencia, sin alterar contenidos
-- [ ] Añadir un regreso explícito al inicio en cada sección y comprobarlo en computador y celular
+- [x] Coordinar las recomendaciones del diseñador y del programador
+- [x] Enriquecer inicio, primaria y formación técnica con la presentación de Bachillerato como referencia, sin alterar contenidos
+- [x] Añadir un regreso explícito al inicio en cada sección y comprobarlo en computador y celular; imágenes cargadas, navegación de catálogos y detalles comprobada y 12 pruebas aprobadas
