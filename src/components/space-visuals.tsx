@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import mascot from "@/assets/mascot.png";
 import primaryImage from "@/assets/primary-classroom.webp.asset.json";
 import technicalImage from "@/assets/technical-lab.webp.asset.json";
+import secondaryImage from "@/assets/secondary-classroom.webp.asset.json";
 
-export const spaceImages = { primary: primaryImage.url, technical: technicalImage.url };
+export const spaceImages = { primary: primaryImage.url, secondary: secondaryImage.url, technical: technicalImage.url };
 
 export function SpaceHero({ title, description, technical = false, home = false }: { title: string; description: string; technical?: boolean; home?: boolean }) {
   return <section className="relative isolate -mx-5 overflow-hidden bg-hero px-5 py-9 text-hero-foreground sm:-mx-8 sm:px-10 sm:py-12">
@@ -35,7 +36,7 @@ export function CourseLogo({ name, large = false }: { name: string; large?: bool
 
 export function SpaceCards() {
   return <div className="grid gap-5 md:grid-cols-3">
-    {([{ to: "/primaria", title: "Preescolar y básica primaria", description: "Preescolar y grados 1.º a 5.º.", tag: "Explorar y descubrir", image: spaceImages.primary, icon: Blocks, action: "Entrar al espacio" }, { to: "/bachillerato", title: "Bachillerato", description: "Grados 6.º a 11.º · Lecciones y actividades por periodo.", tag: "Aprender y crear", image: null, icon: GraduationCap, action: "Entrar al aula" }, { to: "/tecnico", title: "Formación técnica", description: "Ofimática, bases de datos, C++, Python y desarrollo web.", tag: "Desarrollar y construir", image: spaceImages.technical, icon: Code2, action: "Ver cursos" }] as const).map((space) => <article key={space.to} className="space-item flex overflow-hidden rounded-lg border border-border bg-card flex-col">
+    {([{ to: "/primaria", title: "Preescolar y básica primaria", description: "Preescolar y grados 1.º a 5.º.", tag: "Explorar y descubrir", image: spaceImages.primary, icon: Blocks, action: "Entrar al espacio" }, { to: "/bachillerato", title: "Bachillerato", description: "Grados 6.º a 11.º · Lecciones y actividades por periodo.", tag: "Aprender y crear", image: spaceImages.secondary, icon: GraduationCap, action: "Entrar al aula" }, { to: "/tecnico", title: "Formación técnica", description: "Ofimática, bases de datos, C++, Python y desarrollo web.", tag: "Desarrollar y construir", image: spaceImages.technical, icon: Code2, action: "Ver cursos" }] as const).map((space) => <article key={space.to} className="space-item flex overflow-hidden rounded-lg border border-border bg-card flex-col">
       <div className="relative flex h-44 items-center justify-center overflow-hidden bg-hero">{space.image ? <img src={space.image} alt="" className="h-full w-full object-cover object-right" /> : <img src={mascot} alt="" className="h-36 w-28 object-contain" />}<span className="absolute bottom-3 left-4 flex size-10 items-center justify-center rounded-lg bg-card text-primary"><space.icon className="size-5" /></span></div>
       <div className="flex flex-1 flex-col p-5"><p className="text-xs font-bold uppercase text-primary">{space.tag}</p><h3 className="mt-2 font-display text-xl font-bold">{space.title}</h3><p className="mb-6 mt-3 text-sm leading-6 text-muted-foreground">{space.description}</p><Button asChild className="mt-auto w-full"><Link to={space.to}>{space.action}<ArrowRight /></Link></Button></div>
     </article>)}
