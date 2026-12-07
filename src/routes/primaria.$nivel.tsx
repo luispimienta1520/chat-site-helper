@@ -1,6 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { BackToSpace, LearningShell } from "@/components/learning-shell";
 import { SpaceHero, CurriculumStatus } from "@/components/space-visuals";
+import { PrimaryGradeCourses } from "@/components/primary-grade-courses";
 import { primaryLevels, spaceHead } from "@/lib/learning-spaces";
 export const Route = createFileRoute("/primaria/$nivel")({
   loader: ({ params }) => {
@@ -13,5 +14,5 @@ export const Route = createFileRoute("/primaria/$nivel")({
 });
 function PrimaryLevel() {
   const level = Route.useLoaderData();
-  return <LearningShell><BackToSpace /><SpaceHero title={level.name} description={level.description} /><CurriculumStatus title={level.name} /></LearningShell>;
+  return <LearningShell><BackToSpace /><SpaceHero title={level.name} description={level.description} />{level.id === "preescolar" ? <CurriculumStatus title={level.name} /> : <PrimaryGradeCourses levelId={level.id} />}</LearningShell>;
 }

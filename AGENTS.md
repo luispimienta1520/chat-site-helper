@@ -15,3 +15,4 @@
 - Keep the educational spaces in separate routes; the existing secondary-school portal lives at /bachillerato, while new catalogs must not reuse its course records or expose its calendars.
 
 - Share presentation-only space hero, catalog imagery and tool marks through space-visuals; keep academic data and access controls outside visual components to preserve classroom behavior during restyling.
+- Define the primary course/period catalog in learning-spaces and render it with PrimaryGradeCourses; keep this pending-content structure independent of secondary-school records and scheduling.

@@ -3,6 +3,15 @@ export const primaryLevels = [
   ...[1, 2, 3, 4, 5].map((grade) => ({ id: `grado-${grade}`, name: `${grade}.º de primaria`, mark: `0${grade}`, description: "Tecnología y aprendizaje para básica primaria." })),
 ];
 
+export function primaryGradeCourses(levelId: string) {
+  const grade = [1, 2, 3, 4, 5].find((value) => levelId === `grado-${value}`);
+  if (!grade) return [];
+  return ["A", "B"].map((group) => ({
+    name: `${grade}${group}`,
+    periods: [1, 2, 3, 4],
+  }));
+}
+
 export const technicalCourses = [
   { id: "ofimatica", name: "Ofimática", mark: "W X P", description: "Documentos, hojas de cálculo y presentaciones para el estudio y el trabajo.", tools: ["Word", "Excel", "PowerPoint"], tone: "primary" },
   { id: "bases-de-datos", name: "Bases de datos", mark: "SQL", description: "Organización de información, consultas y fundamentos de bases de datos.", tools: ["SQL", "Bases de datos relacionales"], tone: "success" },
